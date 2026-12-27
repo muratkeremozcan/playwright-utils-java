@@ -1,0 +1,146 @@
+name: PR checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      has-e2e-tests: ${{ steps.e2e-tests.outputs.found }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      # A job condition cannot read files, so this step decides for the e2e job.
+      # grep exits with 1 for no match and 2 for an error, such as a moved folder.
+      - name: Look for end-to-end tests
+        id: e2e-tests
+        run: |
+          status=0
+          grep -rqE --include='*.java' \
+            '@([[:alnum:]_]+\.)*(Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b' \
+            playwright-tests/src/test/java || status=$?
+          case "$status" in
+            0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "found=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
+      - name: Check formatting
+        run: make format
+
+      - name: Lint
+        run: make lint
+
+      - name: Build
+        run: make build
+
+      - name: Unit tests
+        run: make test
+
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quality-reports
+          path: |
+            **/build/reports/
+            **/build/test-results/
+          # A formatting failure stops the job before any report exists.
+          if-no-files-found: ignore
+
+  # Skipped while playwright-tests has no tests. A skipped job counts as passed.
+  e2e:
+    needs: quality
+    if: needs.quality.outputs.has-e2e-tests == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BACKEND_URL: http://localhost:3001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Package the backend
+        run: make package
+
+      # Any HTTP answer means the server is up, so this does not depend on a particular route.
+      - name: Start the backend
+        run: |
+          mkdir -p build
+          make start > build/backend.log 2>&1 &
+          backend=$!
+          for _ in {1..120}; do
+            if curl -s -o /dev/null --max-time 5 "$BACKEND_URL"; then
+              exit 0
+            fi
+            if ! kill -0 "$backend" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          echo "::error::The backend did not answer on $BACKEND_URL"
+          tail -n 50 build/backend.log
+          exit 1
+
+      - name: End-to-end tests
+        run: make test-e2e
+
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-reports
+          path: |
+            build/backend.log
+            **/build/reports/
+            **/build/test-results/
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The scan reads every commit, so a secret that a later commit deletes is still found.
+          fetch-depth: 0
+
+      # The CLI is MIT licensed and needs no key. Update the version and the checksum together.
+      - name: Install Gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+
+      # HEAD limits the scan to this pull request and its base; the default covers every branch.
+      - name: Scan the commits
+        run: '"$RUNNER_TEMP/gitleaks" git --log-opts=HEAD --redact --verbose .'
