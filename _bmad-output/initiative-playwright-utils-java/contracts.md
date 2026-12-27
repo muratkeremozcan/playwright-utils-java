@@ -46,8 +46,8 @@ The practice repo's targets keep their names and meaning: `dev`, `start`, `stop`
 ## Seams
 
 - **Logger:** `internal.Loggers.get()` returns a console logger until `log` registers its own. Features log only through this seam, so none of them waits for 2.1.
-- **Request context:** `internal.PlaywrightRuntime` gives each thread its own `Playwright` and `APIRequestContext`, and closes them when the JUnit run ends. Playwright Java objects are not thread-safe.
-- **Extensions:** each feature ships its own JUnit 5 extension. There is no combined extension; users compose the ones they need in one annotation, as `mergeTests` does in TypeScript.
+- **Request context:** `internal.PlaywrightRuntime` gives each thread its own `Playwright` and `APIRequestContext`, and closes them when the JUnit run ends. Playwright Java objects are not thread-safe. Extensions that inject a request utility give each test a fresh context from the thread's Playwright, through `newRequestContext()`, so cookies never leak between tests.
+- **Extensions:** each feature ships its own JUnit extension. There is no combined extension; users compose the ones they need in one annotation, as `mergeTests` does in TypeScript.
 - **Plain use:** every feature also works without JUnit, by passing an `APIRequestContext` or plain values.
 - **Exceptions:** unchecked, named like the TypeScript errors with `Exception` in place of `Error`.
 - **Options:** immutable, built with builders. Durations use `java.time.Duration`.
