@@ -1,0 +1,69 @@
+[[entry]]
+id = 1
+type = "story"
+title = "A test signs in and calls the API"
+description = "Murat writes the suite setup: his composed annotation, the auth provider for the sample backend, and the token tests."
+verify = "`make test-e2e` passes twice in a row, and the second run performs no login."
+covers = ["E10-REQ-01", "E10-REQ-02", "E10-REQ-03", "E10-REQ-04", "E10-REQ-05"]
+invariants = ["INV-2", "INV-4", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = ["9.2", "2.1", "3.1", "6.2"]
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Movie CRUD is covered for every role"
+description = "Murat writes reusable movie helpers, a data factory, and CRUD tests in classic and operation style."
+verify = "The CRUD tests pass in parallel and leave no movies behind."
+covers = ["E10-REQ-06", "E10-REQ-07", "E10-REQ-08", "E10-REQ-09", "E10-REQ-10", "E10-REQ-11"]
+invariants = ["INV-2", "INV-4", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = [1, "3.2"]
+hitl = true
+risk = "low"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Responses are proven against the contract"
+description = "Murat writes schema tests against the backend's own OpenAPI document and a hand-made JSON Schema."
+verify = "Changing a field's type in the backend makes a schema test fail with that field's path."
+covers = ["E10-REQ-12", "E10-REQ-13", "E10-REQ-14", "E10-REQ-15"]
+invariants = ["INV-2", "INV-4", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = [1, "4.2"]
+hitl = true
+risk = "low"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Events and webhooks are awaited without sleeps"
+description = "Murat writes tests that change a movie and wait for its event-log line and its webhook."
+verify = "The event and webhook tests pass in parallel with no fixed sleep in the code."
+covers = ["E10-REQ-16", "E10-REQ-17", "E10-REQ-18", "E10-REQ-19", "E10-REQ-20", "E10-REQ-21"]
+invariants = ["INV-2", "INV-4", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = [2, "5.2", "9.3"]
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "Exported files are checked over the API"
+description = "Murat writes tests that download each sample file through the API and assert on its content."
+verify = "One test per format passes, and the ZIP test reads a CSV from inside the archive."
+covers = ["E10-REQ-22", "E10-REQ-23"]
+invariants = ["INV-2", "INV-4", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = [1, "7.1"]
+hitl = true
+risk = "low"
+refine = true

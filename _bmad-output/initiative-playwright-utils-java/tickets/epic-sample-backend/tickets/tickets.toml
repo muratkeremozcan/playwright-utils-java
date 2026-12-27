@@ -1,0 +1,55 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Movies can be created, read, updated and deleted"
+description = "Murat writes the movie controller, service, repository port and database adapter, with validation and generated API docs."
+verify = "With `make dev` running, curl creates, reads, updates and deletes a movie on port 3001."
+covers = ["E09-REQ-01", "E09-REQ-02", "E09-REQ-03", "E09-REQ-04", "E09-REQ-05", "E09-REQ-06", "E09-REQ-07", "E09-REQ-08", "E09-REQ-09", "E09-REQ-10", "E09-REQ-11"]
+invariants = ["INV-2", "INV-4", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = ["1.1"]
+hitl = true
+risk = "low"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Only signed-in users reach movies, only admins change them"
+description = "Murat writes the token endpoints and the filters that check identity and role."
+verify = "Without a token `/movies` returns 401; a `read` user gets 403 on create; an `admin` succeeds."
+covers = ["E09-REQ-12", "E09-REQ-13", "E09-REQ-14", "E09-REQ-15", "E09-REQ-16", "E09-REQ-17", "E09-REQ-18", "E09-REQ-19", "E09-REQ-20", "E09-REQ-21"]
+invariants = ["INV-2", "INV-4", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = [1]
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Movie changes send events and webhooks"
+description = "Murat writes the event log, webhook sender and a WireMock-compatible journal for tests to read."
+verify = "Creating a movie adds one line to the event log and one entry at `/__admin/requests`."
+covers = ["E09-REQ-22", "E09-REQ-23", "E09-REQ-24", "E09-REQ-25", "E09-REQ-26", "E09-REQ-27", "E09-REQ-28"]
+invariants = ["INV-2", "INV-4", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = [2]
+hitl = true
+risk = "low"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Movie events reach Kafka when it runs"
+description = "Murat adds a Kafka producer that publishes movie events and stays silent when no broker is up."
+verify = "With the Kafka containers up, creating a movie shows a `movie-created` message; with them down, creation still succeeds."
+covers = ["E09-REQ-29", "E09-REQ-30"]
+invariants = ["INV-2", "INV-4", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = [3]
+hitl = true
+risk = "low"
+refine = true

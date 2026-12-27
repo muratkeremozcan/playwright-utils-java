@@ -1,0 +1,27 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Tokens are stored and reused per user"
+description = "A test author plugs in an auth provider, and the library stores, reuses and renews its tokens on disk."
+verify = "Twenty parallel requests for the same user trigger one login and return the same token."
+covers = ["E06-REQ-01", "E06-REQ-02", "E06-REQ-03", "E06-REQ-04", "E06-REQ-05", "E06-REQ-06", "E06-REQ-07", "E06-REQ-08"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = ["1.1"]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Tests receive a token for the user they name"
+description = "A test author gets a token as a test parameter, picks another user with an annotation, or turns auth off."
+verify = "One class runs three tests as default user, as `admin` and with auth disabled, and each sees the right token."
+covers = ["E06-REQ-09", "E06-REQ-10", "E06-REQ-11", "E06-REQ-12", "E06-REQ-13", "E06-REQ-14"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6"]
+context = ["_bmad-output/initiative-playwright-utils-java/contracts.md"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
