@@ -65,6 +65,17 @@ public final class ApiRequest {
     return request("HEAD", path);
   }
 
+  /**
+   * Starts a request that takes its method, path and types from an operation.
+   *
+   * @param <R> the type of the response body
+   * @param <B> the type of the request body
+   * @param <Q> the type of the query
+   */
+  public <R, B, Q> OperationRequestBuilder<R, B, Q> operation(ApiOperation<R, B, Q> operation) {
+    return new OperationRequestBuilder<>(request(operation.method(), operation.path()), operation);
+  }
+
   private ApiRequestBuilder request(String method, String path) {
     return new ApiRequestBuilder(requestContext, baseUrl, method, path);
   }
