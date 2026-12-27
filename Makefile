@@ -1,7 +1,6 @@
 SHELL := /bin/bash
 
 BACKEND_URL ?= http://localhost:3001
-BACKEND_BUILD := $(CURDIR)/sample-app/backend/build
 MODULES := playwright-utils sample-app/backend playwright-tests
 
 # Opens a report in the browser. Run with OPEN=true to skip that.
@@ -14,8 +13,8 @@ dev:
 	./gradlew :backend:bootRun
 
 .PHONY: start
-start: package
-	java -jar "$(BACKEND_BUILD)/libs/backend.jar"
+start:
+	./gradlew :backend:startJar
 
 # The bracket keeps pkill from matching the shell that runs it.
 .PHONY: stop

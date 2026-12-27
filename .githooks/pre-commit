@@ -10,13 +10,7 @@ run_make() {
 	)
 }
 
-# One "hash  path" line per staged Java file, read from the working tree.
-staged_java_hashes() {
-	git diff --cached --name-only --diff-filter=ACMR -z -- '*.java' | xargs -0 shasum
-}
-
 cd "$(git rev-parse --show-toplevel)" || exit 1
-before="$(staged_java_hashes)"
 
 echo "Pre-commit 1/2: make fix"
 if ! run_make fix; then
@@ -24,11 +18,11 @@ if ! run_make fix; then
 	exit 1
 fi
 
-# Formatting changes the working tree only, so a commit now would still hold the old text.
-reformatted="$(comm -13 <(sort <<<"$before") <(staged_java_hashes | sort) | cut -d' ' -f3-)"
-if [ -n "$reformatted" ]; then
-	echo "Commit blocked: these staged files were reformatted. Stage them again and commit:" >&2
-	printf '%s\n' "$reformatted" >&2
+# The checks read the working tree, and the commit takes the index. They must hold the same Java.
+stale="$(git diff --cached --name-only --diff-filter=ACMR -z -- '*.java' | xargs -0 -r git diff --name-only --)"
+if [ -n "$stale" ]; then
+	echo "Commit blocked: these files differ from what is staged. Stage them again and commit:" >&2
+	printf '%s\n' "$stale" >&2
 	exit 1
 fi
 

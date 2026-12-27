@@ -26,3 +26,10 @@ tasks.named('bootJar') {
 	// Without a main class there is no application to package yet.
 	onlyIf('the backend has Java sources') { !sourceSets.main.java.empty }
 }
+
+tasks.register('startJar', JavaExec) {
+	group = 'application'
+	description = 'Run the packaged backend on the JDK the build uses'
+	classpath = files(tasks.named('bootJar'))
+	mainClass = 'org.springframework.boot.loader.launch.JarLauncher'
+}
