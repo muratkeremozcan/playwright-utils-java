@@ -3,11 +3,16 @@ package io.github.muratkeremozcan.playwrightutils.files;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -92,6 +97,33 @@ class ZipReaderTest {
           .isInstanceOf(ZipException.class)
           .hasMessageContaining(path.toString());
     }
+  }
+
+  @Test
+  void namesTheEntryWhoseContentIsDamaged() throws IOException {
+    var archive = storedArchive("report.csv", "id,total");
+    // Stored entries hold their content as is, so this changes data and leaves the index intact.
+    archive[new String(archive, StandardCharsets.ISO_8859_1).indexOf("id,total")] = 'x';
+
+    assertThatThrownBy(() -> ZipReader.extract(archive, "report.csv"))
+        .isInstanceOf(ZipException.class)
+        .hasMessageContaining("report.csv is damaged");
+  }
+
+  private static byte[] storedArchive(String name, String content) throws IOException {
+    var bytes = content.getBytes(StandardCharsets.UTF_8);
+    var checksum = new CRC32();
+    checksum.update(bytes);
+    var entry = new ZipEntry(name);
+    entry.setMethod(ZipEntry.STORED);
+    entry.setSize(bytes.length);
+    entry.setCrc(checksum.getValue());
+    var archive = new ByteArrayOutputStream();
+    try (var zip = new ZipOutputStream(archive)) {
+      zip.putNextEntry(entry);
+      zip.write(bytes);
+    }
+    return archive.toByteArray();
   }
 
   @Test

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -59,7 +60,14 @@ public final class ZipReader {
       throw new ZipException(file.path(), "it has no entry named " + name, null);
     }
     try (var content = zip.getInputStream(entry)) {
-      return content.readAllBytes();
+      var bytes = content.readAllBytes();
+      // ZipFile leaves the comparison with the stored checksum to its caller.
+      var checksum = new CRC32();
+      checksum.update(bytes);
+      if (checksum.getValue() != entry.getCrc()) {
+        throw new ZipException(file.path(), "the entry " + name + " is damaged", null);
+      }
+      return bytes;
     }
   }
 

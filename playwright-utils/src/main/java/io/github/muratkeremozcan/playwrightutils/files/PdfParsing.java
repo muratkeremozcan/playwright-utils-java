@@ -13,7 +13,7 @@ import org.apache.pdfbox.text.PDFTextStripper;
 final class PdfParsing {
 
   private static final String NO_TEXT =
-      "This PDF has no extractable text, so it appears to be vector-based. "
+      "The pages that were read have no extractable text, so they appear to be vector-based. "
           + "Text extraction from vector-based PDFs is not supported. "
           + "Consider using a different PDF generation method that embeds text.";
 

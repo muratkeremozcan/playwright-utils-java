@@ -171,5 +171,5 @@ A CSV file whose bytes do not fit the encoding, or whose row does not match the 
 - Excel dates are `LocalDateTime`, because a cell has no time zone. TypeScript returns a `Date` in UTC.
 - Excel formulas give their saved result. There is no `includeFormulas` option.
 - `maxPages` limits the PDF text. TypeScript accepts the option and ignores it.
-- `vectorBased()` is true for every PDF without text. TypeScript sets `isVectorBased` only for files that jsPDF made.
+- `vectorBased()` is true when the pages that were read hold no text. TypeScript sets `isVectorBased` only for files that jsPDF made.
 - `ZipReader.extract` returns the entry's bytes directly. TypeScript returns them in an `extractedFiles` map.
