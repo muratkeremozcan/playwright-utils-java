@@ -1,6 +1,5 @@
 package io.github.muratkeremozcan.playwrightutils.log;
 
-import io.github.muratkeremozcan.playwrightutils.internal.Loggers;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Objects;
@@ -34,17 +33,8 @@ public final class Log {
       new AtomicReference<>(LogOptions.defaults());
   private final LogFiles files = new LogFiles();
 
-  static {
-    connectFeatures();
-  }
-
   Log(UnaryOperator<String> environment) {
     this.environment = environment;
-  }
-
-  /** Makes the other utilities log through {@link #log}. */
-  static void connectFeatures() {
-    Loggers.register(new FeatureLogger(log));
   }
 
   /** Changes the given options for every later call. Options that are not set keep their value. */
@@ -86,7 +76,7 @@ public final class Log {
       return result;
     } catch (Throwable failure) {
       // Assertion errors are the most common failures in a test, and they are not exceptions.
-      error("Step failed: %s (after %d ms) - %s".formatted(name, millisSince(start), failure));
+      error("Step failed: %s (after %d ms): %s".formatted(name, millisSince(start), failure));
       throw failure;
     }
   }

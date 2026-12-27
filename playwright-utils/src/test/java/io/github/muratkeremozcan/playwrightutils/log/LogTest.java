@@ -286,7 +286,7 @@ final class LogTest {
         .last()
         .asString()
         .matches(
-            "✖ Step failed: Save the movie \\(after \\d+ ms\\) - "
+            "✖ Step failed: Save the movie \\(after \\d+ ms\\): "
                 + "java\\.io\\.IOException: disk is full");
   }
 
