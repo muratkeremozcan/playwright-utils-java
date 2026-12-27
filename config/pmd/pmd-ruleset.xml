@@ -43,7 +43,6 @@
         <exclude name="CouplingBetweenObjects"/>
         <exclude name="LoosePackageCoupling"/>
         <!-- User callbacks can throw anything -->
-        <exclude name="AvoidCatchingGenericException"/>
         <exclude name="SignatureDeclareThrowsException"/>
         <!-- Covered by CognitiveComplexity -->
         <exclude name="CyclomaticComplexity"/>
@@ -52,6 +51,8 @@
     </rule>
 
     <rule ref="category/java/errorprone.xml">
+        <!-- User callbacks can throw anything -->
+        <exclude name="AvoidCatchingGenericException"/>
         <exclude name="AvoidDuplicateLiterals"/>
         <exclude name="AvoidFieldNameMatchingMethodName"/>
         <exclude name="MissingSerialVersionUID"/>
