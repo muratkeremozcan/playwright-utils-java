@@ -46,7 +46,7 @@ log.info(new Movie("Inception", 2010));
 }
 ```
 
-An object that has no JSON form is printed with its `toString()`.
+An object that has no JSON form, or that holds one, is printed with its `toString()`. This includes objects of a class without getters, such as `ApiResponse`.
 
 ## Steps
 
@@ -103,7 +103,7 @@ Each test gets a file named after it, in a folder for the day and the class:
 playwright-logs/2026-01-31/com.example.MovieTest/createsMovie.log
 ```
 
-- Repeated, parameterized and dynamic tests get one file for each invocation, such as `rejectsYear-1-1899.log`.
+- Repeated, parameterized and dynamic tests get one file for each invocation, such as `rejectsYear-1-1899.log`. This includes dynamic tests inside containers.
 - Running a test again on the same day replaces its file.
 - `@BeforeEach` and `@AfterEach` entries go to the test's file.
 - Entries without a test go to the shared file `playwright-logs/<date>/test-logs.log`. These come from `@BeforeAll`, `@AfterAll`, constructors, code outside JUnit, and threads that a test starts itself.

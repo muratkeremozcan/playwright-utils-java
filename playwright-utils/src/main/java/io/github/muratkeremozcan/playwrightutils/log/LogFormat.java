@@ -12,7 +12,11 @@ import tools.jackson.databind.json.JsonMapper;
 final class LogFormat {
 
   private static final JsonMapper JSON =
-      JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
+      JsonMapper.builder()
+          .enable(SerializationFeature.INDENT_OUTPUT)
+          // Without this, an object that has no getters prints as "{ }" and loses its content.
+          .enable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
+          .build();
   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("'['HH:mm:ss'] '");
   private static final Pattern ANSI_CODE = Pattern.compile("\u001B\\[[0-9;:?]*[a-zA-Z]");
 

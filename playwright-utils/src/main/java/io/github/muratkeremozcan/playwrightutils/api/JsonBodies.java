@@ -63,9 +63,18 @@ final class JsonBodies {
       Loggers.get()
           .warning(
               "Could not read the body of status %d as %s: %s"
-                  .formatted(status, target, failure.getOriginalMessage()));
+                  .formatted(status, target, describe(failure)));
       return null;
     }
+  }
+
+  // Jackson's message quotes the body, so logging it could leak a token.
+  private static String describe(JacksonException failure) {
+    var kind = failure.getClass().getSimpleName();
+    var location = failure.getLocation();
+    return location == null || location.getLineNr() < 1
+        ? kind
+        : "%s at line %d, column %d".formatted(kind, location.getLineNr(), location.getColumnNr());
   }
 
   private static String mediaType(APIResponse response) {

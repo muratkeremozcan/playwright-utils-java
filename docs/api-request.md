@@ -66,6 +66,8 @@ Start with `get`, `post`, `put`, `patch`, `delete` or `head`, add options, and f
 | `retry(config)` | Controls retries | See [Retries](#retries) |
 | `logStep(enabled)` | Logs the request as a step | `true` |
 
+Playwright follows redirects and drops some headers you set on the way. It drops `Authorization` when the origin changes, which includes another port on the same host. It drops a `Cookie` header on every redirect. Custom headers such as `X-Api-Key` are forwarded to every origin.
+
 Objects are written with Jackson and sent as `application/json`, unless you set a `Content-Type` header. Strings and byte arrays need that header from you.
 
 ```java
@@ -187,7 +189,7 @@ The content type decides how the body is read:
 - `text/*` is read as a string.
 - Any other content type gives a null body.
 
-Fields that your type does not have are ignored. A body that is broken or does not fit your type gives a null body and a logged warning, and the status is kept. When an error response has another shape than the success response, read it with `send()` or with its own type.
+Fields that your type does not have are ignored. A body that is broken or does not fit your type gives a null body and a logged warning, and the status is kept. The warning names the status, the target type and the kind of failure. It leaves out the body, which may hold a token. When an error response has another shape than the success response, read it with `send()` or with its own type.
 
 ## Retries
 
@@ -235,6 +237,8 @@ ApiNetworkException failure =
 
 assertInstanceOf(TimeoutError.class, failure.getCause());
 ```
+
+An interruption, such as one from JUnit's `@Timeout`, ends the call at once with an `ApiNetworkException`. The request is not sent again, and the thread's interrupt flag stays set.
 
 The message and the logged warnings leave out request headers. Playwright's own error, the cause, lists them, so a printed stack trace can show tokens and cookies.
 
