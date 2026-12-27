@@ -2,6 +2,7 @@ package io.github.muratkeremozcan.playwrightutils.log;
 
 import static io.github.muratkeremozcan.playwrightutils.log.Log.log;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.DynamicContainer.dynamicContainer;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 
@@ -20,6 +21,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DynamicContainer;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -165,6 +167,30 @@ class LogExtensionTest {
     assertThat(entriesOf(InvocationTests.class, "parameterized-1-a-b")).containsExactly("a/b");
     assertThat(entriesOf(InvocationTests.class, "parameterized-2-c")).containsExactly("c");
     assertThat(LogFileReader.files(logs)).hasSize(4);
+  }
+
+  @Test
+  void namesDynamicTestsInsideContainers() throws IOException {
+    run(ContainerTests.class);
+
+    assertThat(LogFileReader.files(logs))
+        .containsExactly(
+            fileOf(ContainerTests.class, "grouped-first"),
+            fileOf(ContainerTests.class, "grouped-second"));
+    assertThat(entriesOf(ContainerTests.class, "grouped-first")).containsExactly("in first");
+    assertThat(entriesOf(ContainerTests.class, "grouped-second")).containsExactly("in second");
+  }
+
+  @Test
+  void labelsDynamicTestsInsideContainersWhenConsolidated() throws IOException {
+    log.configure(LogOptions.builder().consolidated(true).build());
+
+    run(ContainerTests.class);
+
+    assertThat(LogFileReader.entries(sharedFile()))
+        .containsExactly(
+            "[LogExtensionTest.ContainerTests.grouped first] in first",
+            "[LogExtensionTest.ContainerTests.grouped second] in second");
   }
 
   @Test
@@ -377,6 +403,19 @@ class LogExtensionTest {
     Stream<DynamicTest> dynamic() {
       return Stream.of(1, 2)
           .map(number -> dynamicTest("same name", () -> log.info("dynamic " + number)));
+    }
+  }
+
+  @Tag("fixture")
+  @ExtendWith(LogExtension.class)
+  static class ContainerTests {
+
+    @TestFactory
+    DynamicContainer grouped() {
+      var tests =
+          Stream.of("first", "second").map(name -> dynamicTest(name, () -> log.info("in " + name)));
+      // Nested containers show that the depth does not matter.
+      return dynamicContainer("outer", Stream.of(dynamicContainer("inner", tests)));
     }
   }
 

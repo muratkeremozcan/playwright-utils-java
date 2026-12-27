@@ -132,6 +132,21 @@ final class LogTest {
   }
 
   @Test
+  void fallsBackToTextForObjectsWithoutGetters() {
+    log.info(new Opaque());
+    log.info(List.of(new Opaque()));
+    log.info(Map.of("response", new Opaque()));
+    log.info(new Holder("kept", new Opaque()));
+
+    assertThat(console.text().lines())
+        .containsExactly(
+            "opaque 200",
+            "[opaque 200]",
+            "{response=opaque 200}",
+            "Holder[name=kept, content=opaque 200]");
+  }
+
+  @Test
   void writesNoFileUnlessEnabled() throws IOException {
     log.info("console only");
 
@@ -328,6 +343,16 @@ final class LogTest {
   }
 
   record Movie(String name, int year) {}
+
+  record Holder(String name, Opaque content) {}
+
+  static class Opaque {
+
+    @Override
+    public String toString() {
+      return "opaque 200";
+    }
+  }
 
   static class Loop {
 

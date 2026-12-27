@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.JsonNode;
@@ -171,6 +172,11 @@ public final class ApiRequestBuilder {
         problem = "returned " + response.status();
         response.dispose();
       } catch (PlaywrightException failure) {
+        if (isInterruption(failure)) {
+          // Playwright clears the flag, and the caller needs it to stop its own work.
+          Thread.currentThread().interrupt();
+          throw new ApiNetworkException(request + " was interrupted", failure);
+        }
         problem = "failed: " + summary(failure);
         if (lastAttempt) {
           throw new ApiNetworkException(
@@ -239,6 +245,11 @@ public final class ApiRequestBuilder {
         .map(line -> line.substring(MESSAGE_PREFIX.length()))
         .findFirst()
         .orElse(lines.getFirst());
+  }
+
+  private static boolean isInterruption(Throwable failure) {
+    return Stream.iterate(failure, Objects::nonNull, Throwable::getCause)
+        .anyMatch(InterruptedException.class::isInstance);
   }
 
   private static void pause(String request, Duration delay) {

@@ -120,8 +120,13 @@ public final class LogExtension
   private static LoggedTest describe(ExtensionContext context) {
     var className = nearest(context, ExtensionContext::getTestClass).map(Class::getName);
     var method = nearest(context, ExtensionContext::getTestMethod).map(Method::getName);
-    // Repeated, parameterized and dynamic tests sit below the context of their method.
-    var isInvocation = context.getParent().flatMap(ExtensionContext::getTestMethod).isPresent();
+    // Repeated, parameterized and dynamic tests sit below the context of their method. Dynamic
+    // containers can add levels in between.
+    var isInvocation =
+        context
+            .getParent()
+            .flatMap(parent -> nearest(parent, ExtensionContext::getTestMethod))
+            .isPresent();
     var name = method.orElse("");
     return new LoggedTest(
         context.getUniqueId(),

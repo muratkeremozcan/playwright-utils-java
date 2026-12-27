@@ -10,7 +10,9 @@ import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.ok;
 import static com.github.tomakehurst.wiremock.client.WireMock.okForContentType;
 import static com.github.tomakehurst.wiremock.client.WireMock.status;
+import static com.github.tomakehurst.wiremock.client.WireMock.temporaryRedirect;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -18,6 +20,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.http.Fault;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
@@ -27,6 +30,7 @@ import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.TimeoutError;
 import io.github.muratkeremozcan.playwrightutils.internal.Loggers;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -35,22 +39,29 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 
 @WireMockTest
 class ApiRequestTest {
 
   private static final String JSON = "application/json";
   private static final String MOVIE = "{\"id\":1,\"name\":\"Inception\"}";
+
+  @RegisterExtension
+  private static final WireMockExtension OTHER_SERVER =
+      WireMockExtension.newInstance().options(options().dynamicPort()).build();
 
   private static Playwright playwright;
 
@@ -528,6 +539,98 @@ class ApiRequestTest {
   }
 
   @Test
+  void sendsOnceWhenTheThreadIsInterruptedDuringTheRequest() throws Exception {
+    var caller = Thread.currentThread();
+    var connections = new AtomicInteger();
+    try (var silentServer = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+      Thread.ofVirtual().start(() -> interruptOnConnection(silentServer, caller, connections));
+      var request =
+          apiRequest
+              .post("/movies")
+              .baseUrl("http://127.0.0.1:" + silentServer.getLocalPort())
+              .timeout(Duration.ofSeconds(2))
+              .retry(fast().maxRetries(1).build());
+
+      var failure = catchThrowableOfType(ApiNetworkException.class, request::send);
+
+      // Reading the flag clears it, so the cleanup below can use Playwright.
+      assertThat(Thread.interrupted()).isTrue();
+      assertThat(failure)
+          .hasRootCauseInstanceOf(InterruptedException.class)
+          .hasMessageContaining("POST")
+          .hasMessageContaining("interrupted");
+      assertThat(connections).hasValue(1);
+      assertThat(logger.warnings).isEmpty();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"text/plain", "application/json"})
+  void leavesTheBodyOutOfWarnings(String contentType) {
+    stub(okForContentType(contentType, "\"secret-token\""));
+
+    assertThat(apiRequest.get("/token").send(Movie.class).body()).isNull();
+
+    assertThat(logger.warnings)
+        .singleElement()
+        .asString()
+        .contains("200")
+        .contains(Movie.class.getName())
+        .contains("Exception")
+        .doesNotContain("secret");
+  }
+
+  @Test
+  void leavesBrokenJsonOutOfWarnings() {
+    stub(okForContentType(JSON, "secret-token"));
+
+    assertThat(apiRequest.get("/token").send(Movie.class).body()).isNull();
+
+    assertThat(logger.warnings)
+        .singleElement()
+        .asString()
+        .contains("line 1")
+        .doesNotContain("secret");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"127.0.0.1", "localhost"})
+  void dropsCredentialsOnRedirectsToAnotherOrigin(String host) {
+    // The second server has another port, so the origin differs even on the same host.
+    OTHER_SERVER.stubFor(any(anyUrl()).willReturn(ok()));
+    stub(temporaryRedirect("http://" + host + ":" + OTHER_SERVER.getPort() + "/target"));
+
+    assertThat(sendCredentials("/start").status()).isEqualTo(200);
+
+    server.verifyThat(
+        1,
+        anyRequestedFor(urlEqualTo("/start"))
+            .withHeader("Authorization", equalTo("Bearer token"))
+            .withHeader("Cookie", equalTo("session=1")));
+    OTHER_SERVER.verify(
+        1,
+        anyRequestedFor(urlEqualTo("/target"))
+            .withHeader("Authorization", absent())
+            .withHeader("Cookie", absent())
+            .withHeader("X-Api-Key", equalTo("key")));
+  }
+
+  @Test
+  void dropsOnlyTheCookieHeaderOnRedirectsWithinTheOrigin() {
+    stub(ok());
+    server.register(any(urlEqualTo("/start")).willReturn(temporaryRedirect("/target")));
+
+    sendCredentials("/start");
+
+    server.verifyThat(
+        1,
+        anyRequestedFor(urlEqualTo("/target"))
+            .withHeader("Authorization", equalTo("Bearer token"))
+            .withHeader("Cookie", absent())
+            .withHeader("X-Api-Key", equalTo("key")));
+  }
+
+  @Test
   void logsOneStepForEachRequestUnlessDisabled() {
     stubSequence(status(503), ok());
 
@@ -550,6 +653,29 @@ class ApiRequestTest {
 
   private static ApiRetryConfig.Builder fast() {
     return ApiRetryConfig.builder().initialDelay(Duration.ofMillis(1));
+  }
+
+  private ApiResponse<JsonNode> sendCredentials(String path) {
+    return apiRequest
+        .get(path)
+        .header("Authorization", "Bearer token")
+        .header("Cookie", "session=1")
+        .header("X-Api-Key", "key")
+        .send();
+  }
+
+  // A connection proves that the request is on its way when the interruption comes.
+  private static void interruptOnConnection(
+      ServerSocket server, Thread caller, AtomicInteger connections) {
+    try {
+      while (!server.isClosed()) {
+        server.accept();
+        connections.incrementAndGet();
+        caller.interrupt();
+      }
+    } catch (IOException expected) {
+      // The test is over and has closed the server.
+    }
   }
 
   private static int closedPort() throws Exception {
