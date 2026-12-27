@@ -2,6 +2,7 @@ package io.github.muratkeremozcan.playwrightutils.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.muratkeremozcan.playwrightutils.log.FeatureLogger;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Proxy;
@@ -14,13 +15,15 @@ import org.junit.jupiter.api.Test;
 class LoggersTest {
 
   @AfterEach
-  void restoreConsole() {
+  void restoreDefault() {
     Loggers.reset();
   }
 
   @Test
   void printsEveryLevelToStandardOutputWhenNothingIsRegistered() {
-    var output = captureOutput(LoggersTest::logEveryLevel);
+    var console = Loggers.firstOrConsole(List.of());
+
+    var output = captureOutput(() -> logEveryLevel(console));
 
     assertThat(output.lines())
         .containsExactly("info", "step", "success", "warning", "error", "debug");
@@ -31,22 +34,23 @@ class LoggersTest {
     List<String> received = new ArrayList<>();
     Loggers.register(recordingLogger(received));
 
-    var output = captureOutput(LoggersTest::logEveryLevel);
+    var output = captureOutput(() -> logEveryLevel(Loggers.get()));
 
     assertThat(received).containsExactly("info", "step", "success", "warning", "error", "debug");
     assertThat(output).isEmpty();
   }
 
   @Test
-  void returnsToTheConsoleAfterReset() {
+  void usesTheLogPackageByDefaultAndAgainAfterReset() {
+    assertThat(Loggers.get()).isInstanceOf(FeatureLogger.class);
+
     Loggers.register(recordingLogger(new ArrayList<>()));
     Loggers.reset();
 
-    assertThat(captureOutput(() -> Loggers.get().info("back"))).contains("back");
+    assertThat(Loggers.get()).isInstanceOf(FeatureLogger.class);
   }
 
-  private static void logEveryLevel() {
-    var logger = Loggers.get();
+  private static void logEveryLevel(Logger logger) {
     logger.info("info");
     logger.step("step");
     logger.success("success");

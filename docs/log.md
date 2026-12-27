@@ -74,7 +74,7 @@ log.step(
 If the function throws, the step logs an error with its name and rethrows the same exception, checked or unchecked. A failure inside nested steps logs one error for each step around it.
 
 ```text
-[09:41:07] [W0] ✖ Step failed: Create a movie (after 85 ms) - java.io.IOException: disk is full
+[09:41:07] [W0] ✖ Step failed: Create a movie (after 85 ms): java.io.IOException: disk is full
 ```
 
 ## Log files with JUnit
@@ -172,7 +172,7 @@ Set a variable to `true` to switch an output off. Variables win over every optio
 
 ## Messages from the other utilities
 
-The other utilities log through `log` from the moment your code first uses it or `LogExtension` is active. They then follow the same options. Before that, they print plain text to standard output.
+The other utilities log through `log` and follow the same options. This needs no setup.
 
 ## Errors
 

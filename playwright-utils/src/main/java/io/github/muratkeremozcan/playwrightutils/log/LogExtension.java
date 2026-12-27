@@ -13,10 +13,7 @@ import org.junit.jupiter.api.extension.ExtensionContext.Namespace;
 import org.junit.jupiter.api.extension.InvocationInterceptor;
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
 
-/**
- * Tells {@link Log#log} which test is running, so each test gets its own log file. Also makes the
- * other utilities log through it.
- */
+/** Tells {@link Log#log} which test is running, so each test gets its own log file. */
 public final class LogExtension
     implements BeforeAllCallback,
         BeforeEachCallback,
@@ -25,11 +22,6 @@ public final class LogExtension
         InvocationInterceptor {
 
   private static final Namespace NAMESPACE = Namespace.create(LogExtension.class);
-
-  /** Creates the extension. JUnit calls this. */
-  public LogExtension() {
-    Log.connectFeatures();
-  }
 
   @Override
   public void beforeAll(ExtensionContext context) {
