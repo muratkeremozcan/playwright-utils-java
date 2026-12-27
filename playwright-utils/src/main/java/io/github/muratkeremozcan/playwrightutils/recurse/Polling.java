@@ -55,7 +55,6 @@ final class Polling<T> {
   }
 
   // The command is user code and can throw anything.
-  @SuppressWarnings("PMD.AvoidCatchingGenericException")
   private T runCommand() {
     try {
       return command.call();
@@ -68,7 +67,7 @@ final class Polling<T> {
   }
 
   // The predicate is user code too. A failure from an earlier attempt must not outlive it.
-  @SuppressWarnings({"PMD.AvoidCatchingGenericException", "PMD.NullAssignment"})
+  @SuppressWarnings("PMD.NullAssignment")
   private boolean isAccepted(T value) {
     lastFailure = null;
     try {
