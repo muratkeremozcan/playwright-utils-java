@@ -1,0 +1,28 @@
+plugins {
+	id 'org.springframework.boot'
+}
+
+dependencies {
+	implementation platform(libs.spring.boot.dependencies)
+	implementation libs.spring.boot.starter.webmvc
+	implementation libs.spring.boot.starter.validation
+	implementation libs.spring.boot.starter.data.jpa
+	implementation libs.spring.boot.starter.kafka
+	implementation libs.springdoc.openapi
+	runtimeOnly libs.h2
+
+	testImplementation libs.spring.boot.starter.webmvc.test
+	testImplementation libs.spring.boot.starter.data.jpa.test
+	testImplementation libs.spring.boot.starter.kafka.test
+	testRuntimeOnly libs.spring.boot.junit.platform.launcher
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}
+
+tasks.named('bootJar') {
+	archiveFileName = 'backend.jar'
+	// Without a main class there is no application to package yet.
+	onlyIf('the backend has Java sources') { !sourceSets.main.java.empty }
+}

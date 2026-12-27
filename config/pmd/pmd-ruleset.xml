@@ -1,0 +1,95 @@
+<?xml version="1.0"?>
+<ruleset name="Main code rules"
+    xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.net/ruleset_2_0_0.xsd">
+
+    <description>The practice repo's PMD categories, without the rules that fight fluent APIs</description>
+
+    <rule ref="category/java/bestpractices.xml">
+        <!-- Console output is a feature here -->
+        <exclude name="SystemPrintln"/>
+        <exclude name="GuardLogStatement"/>
+    </rule>
+
+    <rule ref="category/java/codestyle.xml">
+        <!-- Google Java Format and Checkstyle own naming and layout -->
+        <exclude name="ShortVariable"/>
+        <exclude name="LongVariable"/>
+        <exclude name="ShortMethodName"/>
+        <exclude name="ShortClassName"/>
+        <exclude name="ClassNamingConventions"/>
+        <exclude name="LocalVariableNamingConventions"/>
+        <exclude name="FieldDeclarationsShouldBeAtStartOfClass"/>
+        <exclude name="TooManyStaticImports"/>
+        <!-- Taste, with no effect on correctness -->
+        <exclude name="AtLeastOneConstructor"/>
+        <exclude name="CallSuperInConstructor"/>
+        <exclude name="CommentDefaultAccessModifier"/>
+        <exclude name="ConfusingTernary"/>
+        <exclude name="LocalVariableCouldBeFinal"/>
+        <exclude name="MethodArgumentCouldBeFinal"/>
+        <exclude name="OnlyOneReturn"/>
+        <exclude name="UseExplicitTypes"/>
+        <exclude name="LinguisticNaming"/>
+    </rule>
+
+    <rule ref="category/java/design.xml">
+        <!-- Builders and fluent chains break these by design -->
+        <exclude name="LawOfDemeter"/>
+        <exclude name="DataClass"/>
+        <exclude name="TooManyMethods"/>
+        <exclude name="ExcessivePublicCount"/>
+        <exclude name="CouplingBetweenObjects"/>
+        <exclude name="LoosePackageCoupling"/>
+        <!-- User callbacks can throw anything -->
+        <exclude name="AvoidCatchingGenericException"/>
+        <exclude name="SignatureDeclareThrowsException"/>
+        <!-- Covered by CognitiveComplexity -->
+        <exclude name="CyclomaticComplexity"/>
+        <exclude name="NPathComplexity"/>
+        <exclude name="GodClass"/>
+    </rule>
+
+    <rule ref="category/java/errorprone.xml">
+        <exclude name="AvoidDuplicateLiterals"/>
+        <exclude name="AvoidFieldNameMatchingMethodName"/>
+        <exclude name="MissingSerialVersionUID"/>
+        <!-- Meant for J2EE containers -->
+        <exclude name="UseProperClassLoader"/>
+        <!-- Playwright objects outlive the method that creates them; the runtime closes them -->
+        <exclude name="CloseResource"/>
+    </rule>
+
+    <rule ref="category/java/multithreading.xml">
+        <!-- The library supports parallel tests, so it uses threads and concurrent maps knowingly -->
+        <exclude name="DoNotUseThreads"/>
+        <exclude name="UseConcurrentHashMap"/>
+        <exclude name="AvoidSynchronizedStatement"/>
+        <exclude name="AvoidUsingVolatile"/>
+    </rule>
+
+    <rule ref="category/java/performance.xml">
+        <exclude name="AvoidInstantiatingObjectsInLoops"/>
+    </rule>
+
+    <rule ref="category/java/security.xml"/>
+
+    <rule name="ApiOnly"
+        language="java"
+        message="The library supports API tests only; do not use Playwright browser types"
+        class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>Page, BrowserContext and Browser would tie API tests to a browser.</description>
+        <priority>1</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//ClassType[pmd-java:typeIsExactly('com.microsoft.playwright.Page')
+    or pmd-java:typeIsExactly('com.microsoft.playwright.BrowserContext')
+    or pmd-java:typeIsExactly('com.microsoft.playwright.Browser')]
+| //ImportDeclaration[matches(@ImportedName, '^com\.microsoft\.playwright\.(Page|BrowserContext|Browser)$')]
+                ]]></value>
+            </property>
+        </properties>
+    </rule>
+</ruleset>

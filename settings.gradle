@@ -1,0 +1,13 @@
+rootProject.name = 'playwright-utils-java'
+
+dependencyResolutionManagement {
+	repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+	repositories {
+		mavenCentral()
+	}
+}
+
+include 'playwright-utils', 'backend', 'playwright-tests'
+
+// A flat name keeps `sample-app` from becoming a fourth, empty module.
+project(':backend').projectDir = file('sample-app/backend')

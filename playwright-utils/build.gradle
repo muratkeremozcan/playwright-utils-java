@@ -1,0 +1,51 @@
+plugins {
+	id 'java-library'
+}
+
+configurations {
+	// Compiled against and tested here; users add the ones they need themselves.
+	optional
+	compileOnly.extendsFrom optional
+	testImplementation.extendsFrom optional
+}
+
+dependencies {
+	api libs.playwright
+	api libs.jackson.databind
+	compileOnly libs.junit.jupiter.api
+	optional libs.bundles.optional
+
+	testImplementation libs.junit.jupiter
+	testImplementation libs.junit.platform.testkit
+	testImplementation libs.assertj.core
+	testImplementation libs.wiremock
+	testImplementation libs.testcontainers
+	testImplementation libs.testcontainers.junit.jupiter
+	testRuntimeOnly libs.junit.platform.launcher
+}
+
+java {
+	withSourcesJar()
+	withJavadocJar()
+}
+
+tasks.named('javadoc') {
+	options.addStringOption('Xdoclint:all,-missing', '-quiet')
+}
+
+tasks.named('test') {
+	useJUnitPlatform {
+		// `fixture` marks classes that only a JUnit test kit may run, such as ones that must fail.
+		excludeTags 'docker', 'fixture'
+	}
+}
+
+tasks.register('dockerTest', Test) {
+	group = 'verification'
+	description = 'Run the tests tagged `docker`, which start containers'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'docker'
+	}
+}

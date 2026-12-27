@@ -1,0 +1,14 @@
+dependencies {
+	testImplementation project(':playwright-utils')
+	testImplementation libs.bundles.optional
+	testImplementation libs.junit.jupiter
+	testImplementation libs.assertj.core
+	testRuntimeOnly libs.junit.platform.launcher
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	// The result depends on the running backend, which Gradle cannot see.
+	outputs.upToDateWhen { false }
+	outputs.cacheIf { false }
+}

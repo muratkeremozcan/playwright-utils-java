@@ -1,0 +1,10 @@
+playwright-utils-java
+Copyright 2026 Murat Ozcan
+
+This is a Java port of playwright-utils
+(https://github.com/seontechnologies/playwright-utils),
+Copyright 2025 SEON Technologies Kft., licensed under the Apache License 2.0.
+
+config/checkstyle/google_checks.xml comes unmodified from Checkstyle 14.5.0
+(https://github.com/checkstyle/checkstyle), licensed under the LGPL 2.1.
+It is a build tool configuration and is not part of the published library.

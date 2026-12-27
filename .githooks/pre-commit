@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+# Git exports its repository variables to hooks. Tests that run git in their own
+# fixture repositories would act on this repository if they inherited them.
+run_make() {
+	(
+		unset $(git rev-parse --local-env-vars)
+		make "$@"
+	)
+}
+
+# One "hash  path" line per staged Java file, read from the working tree.
+staged_java_hashes() {
+	git diff --cached --name-only --diff-filter=ACMR -z -- '*.java' | xargs -0 shasum
+}
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+before="$(staged_java_hashes)"
+
+echo "Pre-commit 1/2: make fix"
+if ! run_make fix; then
+	echo "Commit blocked: 'make fix' failed. See the output above." >&2
+	exit 1
+fi
+
+# Formatting changes the working tree only, so a commit now would still hold the old text.
+reformatted="$(comm -13 <(sort <<<"$before") <(staged_java_hashes | sort) | cut -d' ' -f3-)"
+if [ -n "$reformatted" ]; then
+	echo "Commit blocked: these staged files were reformatted. Stage them again and commit:" >&2
+	printf '%s\n' "$reformatted" >&2
+	exit 1
+fi
+
+echo "Pre-commit 2/2: make precommit"
+if ! run_make precommit; then
+	echo "Commit blocked: 'make precommit' failed. See the output above." >&2
+	exit 1
+fi

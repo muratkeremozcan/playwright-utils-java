@@ -1,0 +1,71 @@
+[versions]
+# Library
+playwright = "1.66.1"
+jackson = "3.3.1"
+junit = "6.1.3"
+json-schema-validator = "3.0.9"
+poi = "6.0.1"
+pdfbox = "3.0.8"
+commons-csv = "1.14.1"
+
+# Library tests
+assertj = "3.27.7"
+wiremock = "3.13.3"
+testcontainers = "2.0.5"
+
+# Backend
+spring-boot = "4.2.1"
+springdoc = "3.3.1"
+
+# Code quality
+google-java-format = "2.0.0"
+checkstyle = "14.5.0"
+pmd = "7.30.0"
+spotbugs = "4.10.5"
+spotbugs-plugin = "6.5.15"
+
+[libraries]
+# Library: required
+playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright" }
+jackson-databind = { module = "tools.jackson.core:jackson-databind", version.ref = "jackson" }
+junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }
+
+# Library: optional, users add the ones they need
+json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "json-schema-validator" }
+jackson-dataformat-yaml = { module = "tools.jackson.dataformat:jackson-dataformat-yaml", version.ref = "jackson" }
+poi-ooxml = { module = "org.apache.poi:poi-ooxml", version.ref = "poi" }
+pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
+commons-csv = { module = "org.apache.commons:commons-csv", version.ref = "commons-csv" }
+
+# Library tests
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit" }
+junit-platform-testkit = { module = "org.junit.platform:junit-platform-testkit", version.ref = "junit" }
+assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
+wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
+testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
+
+# Backend: entries without a version take it from the Spring Boot platform
+spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
+spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+spring-boot-starter-data-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" }
+spring-boot-starter-kafka = { module = "org.springframework.boot:spring-boot-starter-kafka" }
+spring-boot-starter-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
+spring-boot-starter-data-jpa-test = { module = "org.springframework.boot:spring-boot-starter-data-jpa-test" }
+spring-boot-starter-kafka-test = { module = "org.springframework.boot:spring-boot-starter-kafka-test" }
+spring-boot-junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+springdoc-openapi = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+h2 = { module = "com.h2database:h2" }
+
+# Code quality
+google-java-format = { module = "com.google.googlejavaformat:google-java-format", version.ref = "google-java-format" }
+
+[bundles]
+# Everything the library treats as optional
+optional = ["json-schema-validator", "jackson-dataformat-yaml", "poi-ooxml", "pdfbox", "commons-csv"]
+
+[plugins]
+spotbugs = { id = "com.github.spotbugs", version.ref = "spotbugs-plugin" }
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

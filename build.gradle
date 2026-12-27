@@ -1,0 +1,133 @@
+plugins {
+	alias(libs.plugins.spotbugs) apply false
+	alias(libs.plugins.spring.boot) apply false
+}
+
+configurations {
+	googleJavaFormat {
+		// The all-deps jar already contains them.
+		transitive = false
+	}
+}
+
+dependencies {
+	googleJavaFormat variantOf(libs.google.java.format) { classifier('all-deps') }
+}
+
+subprojects {
+	group = 'io.github.muratkeremozcan'
+	version = '0.1.0-SNAPSHOT'
+
+	apply plugin: 'java'
+	apply plugin: 'checkstyle'
+	apply plugin: 'pmd'
+	apply plugin: 'com.github.spotbugs'
+
+	java {
+		toolchain {
+			languageVersion = JavaLanguageVersion.of(21)
+		}
+	}
+
+	tasks.withType(JavaCompile).configureEach {
+		options.encoding = 'UTF-8'
+		options.compilerArgs.add('-Xlint:all')
+	}
+
+	tasks.withType(Test).configureEach {
+		// The suites call APIs only, so Playwright must never fetch a browser.
+		environment 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD', '1'
+		testLogging {
+			events = ['passed', 'skipped', 'failed']
+			exceptionFormat = 'full'
+		}
+	}
+
+	checkstyle {
+		toolVersion = libs.versions.checkstyle.get()
+		configFile = rootProject.file('config/checkstyle/google_checks.xml')
+		configProperties = [
+			'org.checkstyle.google.severity': 'error',
+			'org.checkstyle.google.suppressionfilter.config':
+				rootProject.file('config/checkstyle/suppressions.xml').absolutePath
+		]
+		ignoreFailures = false
+	}
+
+	pmd {
+		toolVersion = libs.versions.pmd.get()
+		consoleOutput = true
+		ignoreFailures = false
+		ruleSets = []
+	}
+	tasks.named('pmdMain') {
+		ruleSetFiles = rootProject.files('config/pmd/pmd-ruleset.xml')
+	}
+	tasks.named('pmdTest') {
+		ruleSetFiles = rootProject.files('config/pmd/pmd-test-ruleset.xml')
+	}
+
+	spotbugs {
+		toolVersion = libs.versions.spotbugs.asProvider().get()
+		ignoreFailures = false
+		effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
+		reportLevel = com.github.spotbugs.snom.Confidence.valueOf('MEDIUM')
+		excludeFilter = rootProject.file('config/spotbugs/exclude.xml')
+	}
+	tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
+		reports.create('html')
+	}
+
+	tasks.register('lint') {
+		group = 'verification'
+		description = 'Run Checkstyle, PMD and SpotBugs on main and test code'
+		dependsOn 'checkstyleMain', 'checkstyleTest', 'pmdMain', 'pmdTest', 'spotbugsMain', 'spotbugsTest'
+	}
+}
+
+def javaSources = subprojects.collect { module ->
+	fileTree(module.projectDir) {
+		include 'src/**/*.java'
+	}
+}.sum()
+
+def formatterLauncher = project(':playwright-utils').extensions.getByType(JavaToolchainService).launcherFor {
+	languageVersion = JavaLanguageVersion.of(21)
+}
+
+// google-java-format reads javac internals, which the module system hides by default.
+def formatterJvmArgs = ['api', 'code', 'file', 'main', 'parser', 'tree', 'util'].collect {
+	"--add-exports=jdk.compiler/com.sun.tools.javac.${it}=ALL-UNNAMED".toString()
+}
+
+tasks.register('format', JavaExec) {
+	group = 'formatting'
+	description = 'Rewrite Java files of every module in Google Java Format'
+	classpath = configurations.googleJavaFormat
+	mainClass = 'com.google.googlejavaformat.java.Main'
+	javaLauncher = formatterLauncher
+	jvmArgs = formatterJvmArgs
+	args '--replace'
+	argumentProviders.add({ javaSources.files*.path } as CommandLineArgumentProvider)
+}
+
+tasks.register('checkFormat', JavaExec) {
+	group = 'verification'
+	description = 'Fail and name each Java file that differs from Google Java Format'
+	classpath = configurations.googleJavaFormat
+	mainClass = 'com.google.googlejavaformat.java.Main'
+	javaLauncher = formatterLauncher
+	jvmArgs = formatterJvmArgs
+	args '--dry-run', '--set-exit-if-changed'
+	argumentProviders.add({ javaSources.files*.path } as CommandLineArgumentProvider)
+}
+
+tasks.register('preCommit') {
+	group = 'verification'
+	description = 'Run every check that needs no running backend'
+	dependsOn 'checkFormat'
+	dependsOn subprojects.collect { "${it.path}:assemble" }
+	dependsOn subprojects.collect { "${it.path}:lint" }
+	// The end-to-end suite needs the backend, so it is compiled here and run by `make test-e2e`.
+	dependsOn ':playwright-utils:test', ':backend:test', ':playwright-tests:testClasses'
+}
