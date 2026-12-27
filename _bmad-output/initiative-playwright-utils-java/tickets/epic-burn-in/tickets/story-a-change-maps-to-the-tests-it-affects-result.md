@@ -28,7 +28,7 @@ Code is in `playwright-utils/src/main/java/io/github/muratkeremozcan/playwrightu
 | INV-3 | Tests need git and a JDK only | `make precommit` with no backend | Exit 0 |
 | INV-4 | Same as INV-2 | `git diff --name-only main` | Same as INV-2 |
 | INV-5 | The analyzer holds no shared state | `analyzesSeveralProjectsAtOnce` | Passed, four analyses at once |
-| INV-6 | All files | `make fix`, `make precommit` | Exit 0, 170 library tests passed, 65 of them for this package |
+| INV-6 | All files | `make fix`, `make precommit` | Exit 0, 307 library tests passed after merging main, 65 of them for this package |
 
 Further checks:
 
