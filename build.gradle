@@ -44,7 +44,7 @@ subprojects {
 	}
 
 	checkstyle {
-		toolVersion = libs.versions.checkstyle.get()
+		toolVersion = rootProject.libs.versions.checkstyle.get()
 		configFile = rootProject.file('config/checkstyle/google_checks.xml')
 		configProperties = [
 			'org.checkstyle.google.severity': 'error',
@@ -55,7 +55,7 @@ subprojects {
 	}
 
 	pmd {
-		toolVersion = libs.versions.pmd.get()
+		toolVersion = rootProject.libs.versions.pmd.get()
 		consoleOutput = true
 		ignoreFailures = false
 		ruleSets = []
@@ -68,7 +68,7 @@ subprojects {
 	}
 
 	spotbugs {
-		toolVersion = libs.versions.spotbugs.asProvider().get()
+		toolVersion = rootProject.libs.versions.spotbugs.asProvider().get()
 		ignoreFailures = false
 		effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
 		reportLevel = com.github.spotbugs.snom.Confidence.valueOf('MEDIUM')
