@@ -30,6 +30,10 @@ final class JsonBodies {
     return MAPPER.writeValueAsBytes(body);
   }
 
+  static JsonNode toTree(Object value) {
+    return MAPPER.valueToTree(value);
+  }
+
   static <T> ApiResponse<T> read(APIResponse response, JavaType type) {
     var status = response.status();
     var mediaType = mediaType(response);

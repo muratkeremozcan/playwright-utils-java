@@ -89,6 +89,83 @@ The first one that is set wins:
 
 The base URL and the path are joined with exactly one slash. A base URL applies to every path, so use `baseUrl(...)` to call another host.
 
+## Operations
+
+An `ApiOperation` describes one endpoint: its method, path, response type, body type and query type. Pass it to `operation`, and the compiler checks the body and the query of the call. Operations suit code generators, which can emit one method for each endpoint of an OpenAPI file. You can write them by hand too.
+
+```java
+record NewMovie(String name, int year) {}
+
+record Movie(int id, String name, int year) {}
+
+record MovieFilter(List<String> tags, Integer year) {}
+
+record MovieQuery(Integer page, MovieFilter filter) {}
+
+final class MovieOperations {
+
+  static ApiOperation<Movie, NewMovie, Void> createMovie() {
+    return new ApiOperation<>("POST", "/movies", Movie.class);
+  }
+
+  static ApiOperation<Movie, Void, Void> getMovie(int id) {
+    return new ApiOperation<>("GET", "/movies/" + id, Movie.class);
+  }
+
+  static ApiOperation<List<Movie>, Void, MovieQuery> listMovies() {
+    return new ApiOperation<>("GET", "/movies", new TypeReference<>() {});
+  }
+}
+```
+
+The type parameters are the response, the body and the query, in that order. `Void` means that the operation has no body or no query. Always declare them, as the return types above do. With `var op = new ApiOperation<>(...)` Java infers `Object`, and then every body and query compiles.
+
+```java
+ApiResponse<Movie> created =
+    apiRequest.operation(MovieOperations.createMovie()).body(new NewMovie("Inception", 2010)).send();
+
+Movie movie = apiRequest.operation(MovieOperations.getMovie(created.body().id())).send().body();
+
+List<Movie> movies =
+    apiRequest
+        .operation(MovieOperations.listMovies())
+        .query(new MovieQuery(1, new MovieFilter(List.of("classic", "drama"), null)))
+        .send()
+        .body();
+```
+
+The body and the query are optional in every call. The options `baseUrl`, `header`, `headers`, `timeout`, `retry` and `logStep` work as they do for other requests.
+
+### Query objects
+
+A query is a record, a map or another object with named fields. Nested values are sent in bracket notation, to any depth.
+
+| Query as JSON | Sent, before URL encoding |
+| --- | --- |
+| `{ "page": 1, "active": true }` | `page=1&active=true` |
+| `{ "filter": { "type": "new" } }` | `filter[type]=new` |
+| `{ "filter": { "tags": ["a", "b"] } }` | `filter[tags][0]=a&filter[tags][1]=b` |
+| `{ "items": [{ "id": 7 }] }` | `items[0][id]=7` |
+| Null, an empty list or an empty object | Nothing |
+| `{ "name": "" }` | `name=` |
+
+Playwright encodes names and values, so `[` travels as `%5B`. A null item in a list is left out, and the items after it keep their index.
+
+Jackson reads the query object as it reads a body. Annotations such as `@JsonProperty("page_size")` set the name, and dates of `java.time` are sent in ISO format.
+
+### Raw parameters
+
+Use `param` or `params` when the API expects another format, or when the query type lacks a field. A raw parameter wins over an entry of the query object that is sent under the same name, whichever is set first.
+
+```java
+apiRequest
+    .operation(MovieOperations.listMovies())
+    .query(new MovieQuery(1, new MovieFilter(List.of("classic"), null)))
+    .param("filter[tags][0]", "drama")
+    .param("sort", "name,year")
+    .send();
+```
+
 ## Responses
 
 | Call | Body type |
@@ -96,6 +173,7 @@ The base URL and the path are joined with exactly one slash. A base URL applies 
 | `send(User.class)` | `User` |
 | `send(new TypeReference<List<User>>() {})` | `List<User>` |
 | `send()` | Jackson's `JsonNode` |
+| `operation(op)...send()` | The response type of the operation |
 
 ```java
 List<User> users = apiRequest.get("/users").send(new TypeReference<List<User>>() {}).body();
@@ -160,7 +238,9 @@ assertInstanceOf(TimeoutError.class, failure.getCause());
 
 The message and the logged warnings leave out request headers. Playwright's own error, the cause, lists them, so a printed stack trace can show tokens and cookies.
 
-`Invalid URL` in the message usually means that no base URL is set.
+`IllegalArgumentException` means that an `ApiOperation` has an unsupported method, or that its query is a value without named fields, such as a list or a string. Method names are upper case.
+
+`Invalid URL` in the message of an `ApiNetworkException` usually means that no base URL is set.
 
 ## Differences from TypeScript
 
@@ -168,7 +248,10 @@ The message and the logged warnings leave out request headers. Playwright's own 
 | --- | --- |
 | `apiRequest({ method, path, ... })` returns a promise | A builder per method, and `send` blocks until the response arrives |
 | `configBaseUrl` | Second argument of the `ApiRequest` constructor |
-| `params` | `query` |
+| `params` | `query`, or `param` and `params` on an operation call |
+| `operation` takes any object of the right shape | `operation` takes an `ApiOperation`, because Java types are nominal |
+| `never` marks a missing body or query | `Void` |
+| A `Date` object in a typed query is dropped | Dates are sent in ISO format |
 | `retryConfig`, delays in milliseconds | `retry(ApiRetryConfig)`, delays as `Duration` |
 | `testStep` wraps the call in `test.step` | `logStep` logs the call as a step |
 | `uiMode`, `page` | Left out, because they draw on a browser page |

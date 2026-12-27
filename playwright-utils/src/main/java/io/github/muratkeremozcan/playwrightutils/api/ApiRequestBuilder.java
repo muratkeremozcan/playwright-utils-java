@@ -28,6 +28,7 @@ public final class ApiRequestBuilder {
   private final String path;
   private final Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
   private final Map<String, String> query = new LinkedHashMap<>();
+  private Map<String, String> typedQuery = Map.of();
   private String explicitBaseUrl;
   private Object body;
   private Duration timeout;
@@ -76,6 +77,11 @@ public final class ApiRequestBuilder {
   public ApiRequestBuilder query(Map<String, ?> values) {
     values.forEach(this::query);
     return this;
+  }
+
+  /** Sets the query object of an operation. Parameters set by name win over its entries. */
+  void typedQuery(Object value) {
+    typedQuery = QueryParameters.of(value);
   }
 
   /**
@@ -182,7 +188,9 @@ public final class ApiRequestBuilder {
 
   private RequestOptions options() {
     var options = RequestOptions.create().setMethod(method);
-    query.forEach(options::setQueryParam);
+    var parameters = new LinkedHashMap<>(typedQuery);
+    parameters.putAll(query);
+    parameters.forEach(options::setQueryParam);
     headers.forEach(options::setHeader);
     if (timeout != null && !timeout.isNegative()) {
       // Whole milliseconds would turn a shorter timeout into zero, which disables it.
