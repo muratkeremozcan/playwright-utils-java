@@ -8,24 +8,15 @@ The library covers API tests only. It uses no Playwright `Page`, `BrowserContext
 
 ## Why use Playwright?
 
-Keep JUnit as your test runner.
-Use Playwright for browser and API tests, with Playwright Utils for API checks and shared setup through JUnit extensions.
+`APIRequestContext` sends HTTP requests directly from your JUnit tests.
+The API tests run without downloading a browser.
 
-- Reproduce a browser failure against a running app with Playwright MCP or Playwright CLI.
-  An agent can follow the steps and inspect the page, console and requests. [Playwright MCP](https://github.com/microsoft/playwright-mcp) · [Playwright CLI](https://github.com/microsoft/playwright-cli)
-- Save screenshots and traces from failed browser tests in CI.
-  Step through the recorded actions in Trace Viewer and inspect the captured page states and network calls. [Trace Viewer](https://playwright.dev/java/docs/trace-viewer) · [CI setup](https://playwright.dev/java/docs/ci)
-- Create test data through the API, exercise the browser, then check what the server saved.
-  Use the browser context’s request client when both sides need the same cookies.
-  Use a standalone request context for API-only checks. [API testing](https://playwright.dev/java/docs/api-testing)
-- Give each browser test its own context and let Playwright wait for elements to be ready.
-  Run critical flows on Chromium, Firefox and WebKit. [Auto-waiting](https://playwright.dev/java/docs/actionability) · [Browsers](https://playwright.dev/java/docs/browsers)
-- See which response field broke the contract with strict OpenAPI validation.
-  Follow the request in per-test logs.
-  Poll for a state change or wait for a matching webhook.
-  With Playwright 1.60 or later, you can enable HTTP tracing on a standalone request context. [Schema validation](docs/schema-validation.md) · [Logging](docs/log.md) · [API tracing](https://playwright.dev/java/docs/api/class-apirequestcontext#api-request-context-tracing)
-- Run burn-in alongside your regular suite in CI.
-  It repeats tests affected by a Git change and fails the check if any repetition fails. [Burn-in](docs/burn-in.md)
+- Record HTTP requests and responses with request tracing and snapshots enabled in Playwright 1.60 or later.
+  Save `trace.zip` with the logs and test report when CI fails, then open it in Trace Viewer to inspect the run. [API tracing](https://playwright.dev/java/docs/api/class-apirequestcontext#api-request-context-tracing) · [Trace Viewer](https://playwright.dev/java/docs/trace-viewer)
+- The browser displays the trace or HTML report.
+  An agent can inspect that evidence and capture screenshots with Playwright MCP or CLI. [Playwright MCP](https://github.com/microsoft/playwright-mcp) · [Playwright CLI](https://github.com/microsoft/playwright-cli)
+- Use Playwright Utils for typed requests, strict OpenAPI checks, reusable logins and bounded waits for state changes or webhooks.
+  Burn-in repeats tests affected by a Git change and fails if any repetition fails. [Burn-in](docs/burn-in.md)
 
 ## One pattern, two ways to use
 
