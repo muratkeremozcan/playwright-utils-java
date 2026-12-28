@@ -18,17 +18,12 @@ public final class ApiResponse<T> {
   private final int status;
   private final T body;
   private final JsonNode rawBody;
-  private final ValidationResult validationResult;
+  private ValidationResult validationResult;
 
   ApiResponse(int status, T body, JsonNode rawBody) {
-    this(status, body, rawBody, null);
-  }
-
-  private ApiResponse(int status, T body, JsonNode rawBody, ValidationResult validationResult) {
     this.status = status;
     this.body = body;
     this.rawBody = rawBody;
-    this.validationResult = validationResult;
   }
 
   /** Returns the HTTP status code. */
@@ -73,18 +68,18 @@ public final class ApiResponse<T> {
    */
   public ApiResponse<T> validateSchema(Object schema, ValidateSchemaOptions options) {
     var sentBody = rawBody == null ? MissingNode.getInstance() : rawBody;
-    var result = new SchemaValidator().validateSchema(schema, sentBody, options);
-    return new ApiResponse<>(status, body, rawBody, result);
+    validationResult = new SchemaValidator().validateSchema(schema, sentBody, options);
+    return this;
   }
 
   /**
-   * Returns the result of the validation that produced this response.
+   * Returns the result of the last validation that did not throw.
    *
    * @throws IllegalStateException if this response was not validated
    */
   public ValidationResult validationResult() {
     if (validationResult == null) {
-      throw new IllegalStateException("Call validateSchema first and use the response it returns");
+      throw new IllegalStateException("Call validateSchema first");
     }
     return validationResult;
   }

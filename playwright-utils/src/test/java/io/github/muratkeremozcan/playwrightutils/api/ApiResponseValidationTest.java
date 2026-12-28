@@ -164,11 +164,13 @@ class ApiResponseValidationTest {
   void hasNoResultBeforeTheValidation() {
     stub(okForContentType(JSON, VALID));
     var response = apiRequest.get("/movies/1").send();
-    response.validateSchema(Map.of("type", "object"));
 
     assertThatThrownBy(response::validationResult)
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("validateSchema");
+
+    assertThat(response.validateSchema(Map.of("type", "object"))).isSameAs(response);
+    assertThat(response.validationResult().success()).isTrue();
   }
 
   private void stub(ResponseDefinitionBuilder response) {

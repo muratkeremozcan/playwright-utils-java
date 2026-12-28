@@ -52,7 +52,7 @@ Expected messages differ in wording. The tests compare paths, and full Java mess
 
 ## Rulings
 
-- Ruling: `validateSchema` returns a copy of the response with the same status, body and raw body, because responses are immutable. Cost if wrong: one mutable field.
+- Ruling: `validateSchema` attaches the result to the response and returns that same response, as E04-REQ-09 says. Cost if wrong: one mutable field.
 - Ruling: `validationResult()` throws `IllegalStateException` on a response that was not validated. Cost if wrong: return an `Optional`.
 - Ruling: an empty or unreadable body fails in the chain, even if the schema admits null. Cost if wrong: one check.
 - Ruling: templates, status ranges and nested references work without strict mode too. Cost if wrong: a second lookup.
@@ -65,3 +65,12 @@ Expected messages differ in wording. The tests compare paths, and full Java mess
 - Ruling: all versions run on the 2020-12 dialect after the old keywords are rewritten. Cost if wrong: one conversion class.
 - Ruling: an unknown document version fails in both modes. Cost if wrong: one method.
 - Ruling: the status is a required argument of `at`. TypeScript defaults to 200. Cost if wrong: one overload.
+
+## Review
+
+Medium review by one independent Codex reviewer. Four findings:
+
+- Fixed: `validateSchema` returned a copy. The requirement asks for the response itself.
+- Fixed in the docs: an empty text body counts as an empty string.
+- Rejected: decimals in the checked tree round to a double. It only matters beyond 15 significant digits, and the typed body keeps every digit.
+- Rejected: `$dynamicRef` is unsupported. It fails with a clear message and never passes silently. Recursive schemas work through `$ref`.

@@ -46,7 +46,7 @@ The first library normally brings the second one with it. When a library is abse
 
 `validateSchema` on an `ApiResponse` returns the response with the result attached, so the chain keeps its status and its typed body. `response.validationResult()` returns the result.
 
-The check runs on what the server sent. Fields that your record lacks are still checked. An empty or unreadable body fails.
+The check runs on what the server sent. Fields that your record lacks are still checked. A missing or unreadable body fails. An empty text body counts as an empty string.
 
 The status in `at(...)` chooses the documented response. It does not check the status of the response, so assert `response.status()` too.
 
