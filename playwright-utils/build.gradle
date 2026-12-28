@@ -1,5 +1,6 @@
 plugins {
 	id 'java-library'
+	id 'maven-publish'
 }
 
 configurations {
@@ -68,4 +69,354 @@ exec ${quote(java.get())} -cp ${quote(classpath.asPath)} \\
 """
 		file.executable = true
 	}
+}
+
+// Publish only the POM so Gradle and Maven consumers resolve the same dependency metadata.
+tasks.withType(GenerateModuleMetadata).configureEach {
+	enabled = false
+}
+
+publishing {
+	publications {
+		mavenJava(MavenPublication) {
+			artifactId = 'playwright-utils'
+			from components.java
+			pom {
+				name = 'playwright-utils-java'
+				description = 'API end-to-end test utilities for Playwright Java and JUnit'
+				url = 'https://github.com/muratkeremozcan/playwright-utils-java'
+				licenses {
+					license {
+						name = 'Apache License, Version 2.0'
+						url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+					}
+				}
+				developers {
+					developer {
+						id = 'muratkeremozcan'
+						name = 'Murat Ozcan'
+					}
+				}
+				scm {
+					url = 'https://github.com/muratkeremozcan/playwright-utils-java'
+					connection = 'scm:git:git://github.com/muratkeremozcan/playwright-utils-java.git'
+					developerConnection = 'scm:git:ssh://git@github.com:muratkeremozcan/playwright-utils-java.git'
+				}
+				withXml {
+					def root = asNode()
+					def depsNode = root.dependencies ? root.dependencies[0] : root.appendNode('dependencies')
+					def seen = [] as Set
+					depsNode.dependency.each { existing ->
+						seen.add("${existing.groupId.text()}:${existing.artifactId.text()}")
+					}
+					[configurations.compileOnly, configurations.optional].each { cfg ->
+						cfg.dependencies.each { dep ->
+							def key = "${dep.group}:${dep.name}"
+							if (!seen.add(key)) {
+								return
+							}
+							if (!dep.group || !dep.name || !dep.version) {
+								throw new GradleException("Optional POM dependency is missing coordinates: ${dep}")
+							}
+							def node = depsNode.appendNode('dependency')
+							node.appendNode('groupId', dep.group)
+							node.appendNode('artifactId', dep.name)
+							node.appendNode('version', dep.version)
+							node.appendNode('scope', 'compile')
+							node.appendNode('optional', 'true')
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+tasks.register('verifyPom') {
+	group = 'verification'
+	description = 'Verify required and optional dependencies in the generated POM'
+	dependsOn 'generatePomFileForMavenJavaPublication'
+	def pomFile = layout.buildDirectory.file('publications/mavenJava/pom-default.xml')
+	inputs.file(pomFile)
+	doLast {
+		def pom = new groovy.xml.XmlSlurper().parse(pomFile.get().asFile)
+		def deps = pom.dependencies.dependency.collectEntries { d ->
+			["${d.groupId.text()}:${d.artifactId.text()}".toString(),
+			 [scope: d.scope.text(), optional: d.optional.text() == 'true']]
+		}
+		def expectedRequired = [
+			'com.microsoft.playwright:playwright',
+			'tools.jackson.core:jackson-databind'
+		] as Set
+		def expectedOptional = [
+			'org.junit.jupiter:junit-jupiter-api',
+			'com.networknt:json-schema-validator',
+			'tools.jackson.dataformat:jackson-dataformat-yaml',
+			'org.apache.poi:poi-ooxml',
+			'org.apache.pdfbox:pdfbox',
+			'org.apache.commons:commons-csv'
+		] as Set
+		def actualRequired = deps.findAll { !it.value.optional }.keySet()
+		def actualOptional = deps.findAll { it.value.optional }.keySet()
+		def wrongScope = deps.findAll { !(it.value.scope in ['', 'compile']) }
+		if (actualRequired != expectedRequired) {
+			throw new GradleException("Unexpected required POM dependencies: ${actualRequired} (expected ${expectedRequired})")
+		}
+		if (actualOptional != expectedOptional) {
+			throw new GradleException("Unexpected optional POM dependencies: ${actualOptional} (expected ${expectedOptional})")
+		}
+		if (!wrongScope.isEmpty()) {
+			throw new GradleException("Expected compile scope for POM dependencies: ${wrongScope}")
+		}
+	}
+}
+
+def docExamplesSrcDir = layout.buildDirectory.dir('doc-examples/src')
+
+tasks.register('extractDocExamples') {
+	description = 'Extract every Java fenced code block from README.md and docs/*.md for compilation'
+	def rootDir = rootProject.projectDir
+	def readmeFile = rootProject.layout.projectDirectory.file('README.md')
+	def docsDir = rootProject.layout.projectDirectory.dir('docs')
+	def docsTree = fileTree(docsDir) { include '*.md' }
+	inputs.file(readmeFile)
+	inputs.files(docsTree)
+	outputs.dir(docExamplesSrcDir)
+	doLast {
+		def outRoot = docExamplesSrcDir.get().asFile
+		outRoot.deleteDir()
+		outRoot.mkdirs()
+
+		def defaultImports = '''
+import static io.github.muratkeremozcan.playwrightutils.log.Log.log;
+import static io.github.muratkeremozcan.playwrightutils.recurse.Recurse.recurse;
+import static io.github.muratkeremozcan.playwrightutils.recurse.Recurse.recurseUntilAsserted;
+import static io.github.muratkeremozcan.playwrightutils.schema.Shape.shape;
+import static io.github.muratkeremozcan.playwrightutils.schema.ValidateSchemaOptions.at;
+import static io.github.muratkeremozcan.playwrightutils.schema.ValidateSchemaOptions.options;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.microsoft.playwright.APIRequest;
+import com.microsoft.playwright.APIRequestContext;
+import com.microsoft.playwright.APIResponse;
+import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.TimeoutError;
+import com.microsoft.playwright.options.RequestOptions;
+import io.github.muratkeremozcan.playwrightutils.api.*;
+import io.github.muratkeremozcan.playwrightutils.auth.*;
+import io.github.muratkeremozcan.playwrightutils.burnin.*;
+import io.github.muratkeremozcan.playwrightutils.files.*;
+import io.github.muratkeremozcan.playwrightutils.log.*;
+import io.github.muratkeremozcan.playwrightutils.recurse.*;
+import io.github.muratkeremozcan.playwrightutils.schema.*;
+import io.github.muratkeremozcan.playwrightutils.webhook.*;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.extension.Extension;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+'''.stripIndent().trim()
+
+		// Minimal typed context for concise prose-fragment snippets in feature docs.
+		def docContexts = [
+			api_request: '''
+				record User(int id, String name) {}
+				class DocContext {
+					ApiRequest apiRequest;
+				}
+			''',
+			auth_session: '''
+				class DocContext {
+					AuthSession session;
+					APIRequestContext adminRequest;
+					Playwright playwright;
+					APIRequest.NewContextOptions baseUrl;
+				}
+			''',
+			file_utils: '''
+				class DocContext {
+					APIRequestContext request;
+					Path path;
+					byte[] bytes;
+				}
+			''',
+			log: '''
+				class MyOtherExtension implements Extension {}
+				class DocContext {
+					record Movie(String name, int year) {}
+					Object response;
+					int createMovie(String name) { return 1; }
+					Movie readMovie(int id) { return new Movie("Inception", 2010); }
+				}
+			''',
+			webhook: '''
+				record OrderData(int amount) {}
+				record OrderEvent(OrderData data) {}
+				record Movie(int id, String name) {}
+				record MovieEvent(String event, Movie data) {}
+				class DocContext {
+					WebhookProvider provider;
+					WebhookRegistry registry;
+					WebhookTemplate<MovieEvent> movieCreated;
+				}
+			'''
+		]
+
+		def markdownFiles = [readmeFile.asFile]
+		markdownFiles.addAll(
+			docsTree.files.sort { it.name }
+		)
+
+		def fencePattern = ~/(?ms)^```java(?:[ \t][^\r\n]*)?\r?\n(.*?)^```[ \t]*$/
+		def publicTypePattern = ~/(?m)^public\s+(?:(?:final|abstract|sealed|non-sealed|static)\s+)*(?:class|interface|record|enum|@interface)\s+([A-Za-z_][A-Za-z0-9_]*)\b/
+		def totalBlocks = 0
+
+		markdownFiles.each { mdFile ->
+			def baseName = mdFile.name.replaceFirst(/\.md$/, '')
+			def slug = baseName.toLowerCase(Locale.ROOT).replaceAll(/[^a-z0-9]+/, '_')
+			def pkg = "docexamples.${slug}"
+			def pkgDir = new File(outRoot, "docexamples/${slug}")
+			pkgDir.mkdirs()
+
+			if (docContexts.containsKey(slug)) {
+				new File(pkgDir, 'DocContext.java').text =
+					"package ${pkg};\n\n${defaultImports}\n\n${docContexts[slug].stripIndent().trim()}\n"
+			}
+
+			def text = mdFile.getText('UTF-8')
+			def matcher = fencePattern.matcher(text)
+			def blockIndex = 0
+			while (matcher.find()) {
+				blockIndex++
+				totalBlocks++
+				def code = matcher.group(1)
+
+				def importLines = []
+				def bodyLines = []
+				code.readLines().each { line ->
+					if (line ==~ /^\s*import\s+.*;\s*$/) {
+						importLines << line
+					} else {
+						bodyLines << line
+					}
+				}
+				def body = bodyLines.join('\n').trim()
+				def hasExplicitImports = !importLines.isEmpty()
+				def headerImports = hasExplicitImports ? importLines.join('\n') : defaultImports
+
+				// Detect whether the block is purely top-level type declaration(s) by tracking brace depth.
+				def isTopLevelTypes = false
+				def nonBlankBodyLines = body.readLines().findAll { !it.trim().isEmpty() && !it.trim().startsWith('//') }
+				if (!nonBlankBodyLines.isEmpty()) {
+					def depth = 0
+					def sawType = false
+					def sawNonTypeStatement = false
+					def inBlockComment = false
+					body.readLines().each { rawLine ->
+						def trimmed = rawLine.trim()
+						if (trimmed.isEmpty() || trimmed.startsWith('//')) {
+							return
+						}
+						if (inBlockComment) {
+							if (trimmed.contains('*/')) {
+								inBlockComment = false
+							}
+							return
+						}
+						if (trimmed.startsWith('/*')) {
+							if (!trimmed.contains('*/')) {
+								inBlockComment = true
+							}
+							return
+						}
+						if (depth == 0) {
+							if (trimmed.startsWith('@') && !(trimmed ==~ /^@interface\b.*/)) {
+								// Annotation on a top-level type or method; wait for the declaration line.
+							} else if (trimmed ==~ /^(?:(?:public|final|abstract|sealed|non-sealed|static)\s+)*(?:class|interface|record|enum|@interface)\s+.*/) {
+								sawType = true
+							} else {
+								sawNonTypeStatement = true
+							}
+						}
+						for (int i = 0; i < trimmed.length(); i++) {
+							char c = trimmed.charAt(i)
+							if (c == '{') depth++
+							else if (c == '}') depth--
+						}
+					}
+					isTopLevelTypes = sawType && !sawNonTypeStatement
+				}
+
+				// Detect whether the block is a method declaration snippet (e.g. `@Test void foo() { ... }`),
+				// excluding statement snippets that start with a local `record` declaration.
+				def isMethodSnippet = !isTopLevelTypes &&
+					!(body ==~ /(?ms)^(?:@[A-Za-z_][\w.]*(?:\([^)]*\))?\s+)*(?:(?:public|final|abstract|sealed|non-sealed|static)\s+)*(?:class|interface|record|enum|@interface)\s+.*/) &&
+					(body ==~ /(?ms)^(?:@[A-Za-z_][\w.]*(?:\([^)]*\))?\s+)*(?:(?:public|protected|private|static|final)\s+)*[A-Za-z_][\w<>, ?\[\]]*\s+[A-Za-z_]\w*\s*\([^)]*\)\s*(?:throws\s+[\w.,\s]+)?\{.*/)
+
+				def sourceComment = "// Source: ${rootDir.toPath().relativize(mdFile.toPath())} (block ${blockIndex})"
+				def extClause = docContexts.containsKey(slug) ? ' extends DocContext' : ''
+
+				if (isTopLevelTypes) {
+					def pubMatch = publicTypePattern.matcher(body)
+					def fileName = pubMatch.find() ? "${pubMatch.group(1)}.java" : "Block${blockIndex}.java"
+					def outFile = new File(pkgDir, fileName)
+					if (outFile.exists()) {
+						throw new GradleException("Duplicate generated doc example file ${outFile} from ${mdFile.name} (block ${blockIndex})")
+					}
+					outFile.text =
+						"package ${pkg};\n\n${sourceComment}\n\n${headerImports}\n\n${body}\n"
+				} else if (isMethodSnippet) {
+					def className = "Block${blockIndex}"
+					new File(pkgDir, "${className}.java").text =
+						"package ${pkg};\n\n${sourceComment}\n\n${headerImports}\n\nclass ${className}${extClause} {\n${body}\n}\n"
+				} else {
+					def className = "Block${blockIndex}"
+					new File(pkgDir, "${className}.java").text =
+						"package ${pkg};\n\n${sourceComment}\n\n${headerImports}\n\nclass ${className}${extClause} {\n  void run() throws Exception {\n${body}\n  }\n}\n"
+				}
+			}
+		}
+
+		if (totalBlocks == 0) {
+			throw new GradleException('No Java examples found in README.md or docs/*.md')
+		}
+	}
+}
+
+tasks.register('compileDocExamples', JavaCompile) {
+	group = 'verification'
+	description = 'Compile every Java example in README.md and docs/*.md'
+	dependsOn 'extractDocExamples', 'compileJava'
+	source = fileTree(docExamplesSrcDir)
+	classpath = sourceSets.test.compileClasspath
+	destinationDirectory = layout.buildDirectory.dir('doc-examples/classes')
+	javaCompiler = javaToolchains.compilerFor(project.java.toolchain)
+	options.encoding = 'UTF-8'
+	options.compilerArgs = ['-Xlint:none']
+}
+
+tasks.named('check') {
+	dependsOn 'verifyPom', 'compileDocExamples'
+}
+
+tasks.named('test') {
+	dependsOn 'verifyPom', 'compileDocExamples'
 }

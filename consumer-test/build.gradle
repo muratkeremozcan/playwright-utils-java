@@ -1,0 +1,32 @@
+plugins {
+	id 'java'
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+def libraryVersion = findProperty('playwrightUtilsVersion') ?: '0.1.0-SNAPSHOT'
+
+configurations.configureEach {
+	// Always pick up a freshly published local SNAPSHOT instead of a cached copy.
+	resolutionStrategy.cacheChangingModulesFor(0, 'seconds')
+}
+
+dependencies {
+	// Mirrors the README Installation snippet: only the library and JUnit 6.
+	testImplementation "io.github.muratkeremozcan:playwright-utils:${libraryVersion}"
+	testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	environment 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD', '1'
+	testLogging {
+		events = ['passed', 'skipped', 'failed']
+		exceptionFormat = 'full'
+	}
+}
