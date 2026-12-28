@@ -10,7 +10,10 @@ import java.util.Optional;
  */
 public interface AuthProvider {
 
-  /** Returns the environment to use. By default, the requested one or {@code local}. */
+  /**
+   * Returns the environment to use. By default, the requested one or {@code local}. The requested
+   * one comes from the caller, or else from the environment variable {@code TEST_ENV}.
+   */
   default String environment(AuthOptions requested) {
     return requested.environment().orElse("local");
   }

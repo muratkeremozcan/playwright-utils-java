@@ -9,24 +9,27 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
+import static org.assertj.core.util.Throwables.getStackTrace;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.microsoft.playwright.APIRequest;
+import com.microsoft.playwright.APIRequestContext;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.options.RequestOptions;
 import io.github.muratkeremozcan.playwrightutils.internal.Logger;
 import io.github.muratkeremozcan.playwrightutils.internal.Loggers;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -37,6 +40,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,6 +61,7 @@ class AuthSessionTest {
 
   @TempDir private Path root;
 
+  private final Map<String, String> variables = new HashMap<>();
   private final StubProvider provider = new StubProvider();
   private final List<String> logged = new CopyOnWriteArrayList<>();
   private AuthSession session;
@@ -130,6 +136,38 @@ class AuthSessionTest {
   }
 
   @Test
+  void takesTheEnvironmentFromTheVariableUnlessTheCallerNamesOne() throws IOException {
+    session.token(ADMIN);
+    variables.put("TEST_ENV", " ");
+    session.token(ADMIN);
+    assertThat(provider.logins).hasSize(1);
+
+    variables.put("TEST_ENV", "staging");
+    session.token(ADMIN);
+    session.token(AuthOptions.builder().environment("qa").user("admin").build());
+
+    assertThat(storedToken("local/admin")).isEqualTo("secret-admin-1");
+    assertThat(storedToken("staging/admin")).isEqualTo("secret-admin-2");
+    assertThat(storedToken("qa/admin")).isEqualTo("secret-admin-3");
+    assertThat(session.clearToken(ADMIN)).isTrue();
+    assertThat(root.resolve("staging/admin/storage-state.json")).doesNotExist();
+    assertThat(root.resolve("local/admin/storage-state.json")).exists();
+  }
+
+  @Test
+  void opensRequestContextOnlyForLogin() {
+    var cause = new IllegalStateException("no driver");
+
+    assertThatThrownBy(() -> session.token(() -> failToOpen(cause), ADMIN))
+        .isInstanceOf(AuthSessionException.class)
+        .hasMessageContainingAll("admin", "local")
+        .hasCause(cause);
+
+    session.token(ADMIN);
+    assertThat(session.token(() -> failToOpen(cause), ADMIN)).isEqualTo("secret-admin-1");
+  }
+
+  @Test
   void reusesValidTokenEvenInAnotherSession() {
     var first = session.token(ADMIN);
 
@@ -174,12 +212,29 @@ class AuthSessionTest {
 
   @Test
   void replacesTokenThatTheProviderCannotCheck() {
+    assertRenewedWhenTheCheckFails(AuthSessionTest::failToRead);
+  }
+
+  @Test
+  void replacesTokenThatFailsAnAssertionInTheProvider() {
+    assertRenewedWhenTheCheckFails(AuthSessionTest::failExpiryAssertion);
+  }
+
+  private static boolean failToRead(String token) {
+    throw new IllegalStateException("cannot decode " + token);
+  }
+
+  private static boolean failExpiryAssertion(String token) {
+    throw new AssertionError("bad " + token);
+  }
+
+  private void assertRenewedWhenTheCheckFails(Predicate<String> check) {
     session.token(ADMIN);
     var failing =
         new StubProvider() {
           @Override
           public boolean isExpired(String token) {
-            throw new IllegalStateException("cannot decode " + token);
+            return check.test(token);
           }
         };
 
@@ -394,6 +449,53 @@ class AuthSessionTest {
   }
 
   @Test
+  void hidesTheMessageOfProviderThatCannotReadItsOwnLogin() {
+    assertExtractionFailure(AuthSessionTest::failToDecode, "IllegalStateException");
+  }
+
+  private static Optional<String> failToDecode(StorageState state) {
+    throw new IllegalStateException(
+        "cannot decode " + state.cookie(StubProvider.COOKIE).orElseThrow());
+  }
+
+  @Test
+  void hidesTheMessageOfFailedAssertionInTheProvider() {
+    assertExtractionFailure(AuthSessionTest::failToAssert, "AssertionError");
+  }
+
+  private static Optional<String> failToAssert(StorageState state) {
+    throw new AssertionError("bad " + state.cookie(StubProvider.COOKIE).orElseThrow());
+  }
+
+  @Test
+  void namesUserAndEnvironmentWhenTheProviderExtractsNull() {
+    Map<StorageState, Optional<String>> nothing = Map.of();
+    assertExtractionFailure(nothing::get, "NullPointerException");
+  }
+
+  private void assertExtractionFailure(
+      Function<StorageState, Optional<String>> extraction, String failureName) {
+    var failing =
+        sessionFor(
+            new StubProvider() {
+              @Override
+              public Optional<String> extractToken(StorageState storageState) {
+                return extraction.apply(storageState);
+              }
+            });
+
+    assertThatThrownBy(() -> failing.token(ADMIN))
+        .isInstanceOf(AuthSessionException.class)
+        .hasMessageContainingAll("admin", "local", failureName)
+        .hasNoCause()
+        .hasNoSuppressedExceptions()
+        .extracting(failure -> getStackTrace(failure), STRING)
+        .doesNotContain("secret");
+    assertThat(root.resolve("local/admin/storage-state.json")).doesNotExist();
+    assertNothingSecretLogged();
+  }
+
+  @Test
   void letsLoginUseAnotherUsersTokenButNotItsOwn() {
     var nested =
         new StubProvider() {
@@ -494,7 +596,14 @@ class AuthSessionTest {
   }
 
   private AuthSession sessionFor(AuthProvider anyProvider) {
-    return AuthSession.builder(anyProvider).storageDir(root).build();
+    return AuthSession.builder(anyProvider)
+        .storageDir(root)
+        .environmentVariables(variables::get)
+        .build();
+  }
+
+  private static APIRequestContext failToOpen(RuntimeException cause) {
+    throw cause;
   }
 
   private Path dir(String name) {
@@ -542,30 +651,5 @@ class AuthSessionTest {
               logged.add((String) arguments[0]);
               return null;
             });
-  }
-
-  /** Loads the package again, with static fields that no other test has touched. */
-  private static final class IsolatedLoader extends URLClassLoader {
-
-    IsolatedLoader() {
-      super(
-          new URL[] {AuthSession.class.getProtectionDomain().getCodeSource().getLocation()},
-          new ParentWithoutTheLibrary());
-    }
-
-    private static final class ParentWithoutTheLibrary extends ClassLoader {
-
-      ParentWithoutTheLibrary() {
-        super(AuthSession.class.getClassLoader());
-      }
-
-      @Override
-      protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-        if (name.startsWith(AuthSession.class.getPackageName())) {
-          throw new ClassNotFoundException(name);
-        }
-        return super.loadClass(name, resolve);
-      }
-    }
   }
 }
