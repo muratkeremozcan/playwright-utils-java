@@ -95,18 +95,17 @@ Put `LogExtension` first so log lines from the other utilities land in the test'
 
 ## Installation
 
-Requires JDK 21. Until version 1.0.0 is published to a public repository, publish the artifact locally from a clone of this repo with `make publish-local` and add `mavenLocal()` to your project.
+Requires JDK 21. Published on Maven Central and GitHub Packages.
 
 Gradle (Groovy DSL):
 
 ```groovy
 repositories {
-  mavenLocal()
   mavenCentral()
 }
 
 dependencies {
-  testImplementation 'io.github.muratkeremozcan:playwright-utils:0.1.0-SNAPSHOT'
+  testImplementation 'io.github.muratkeremozcan:playwright-utils:0.1.0'
   testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
   testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -124,10 +123,12 @@ Maven:
 <dependency>
   <groupId>io.github.muratkeremozcan</groupId>
   <artifactId>playwright-utils</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
   <scope>test</scope>
 </dependency>
 ```
+
+For GitHub Packages, add `https://maven.pkg.github.com/muratkeremozcan/playwright-utils-java` as a Maven repository with your GitHub credentials. To test a local checkout instead, run `make publish-local`, add `mavenLocal()`, and use `0.1.0-SNAPSHOT`.
 
 The library pulls in Playwright Java and Jackson Databind transitively. JUnit Jupiter is optional on the classpath so plain Java callers need no test framework.
 
