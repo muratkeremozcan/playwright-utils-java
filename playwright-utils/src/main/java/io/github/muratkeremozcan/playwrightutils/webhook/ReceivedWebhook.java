@@ -53,6 +53,10 @@ public record ReceivedWebhook<T>(
         id, url, method, headers, parsed.body(), text, parsed.json(), receivedAt);
   }
 
+  ReceivedWebhook<T> withId(String newId) {
+    return new ReceivedWebhook<>(newId, url, method, headers, body, rawBody, json, receivedAt);
+  }
+
   <R> ReceivedWebhook<R> withBody(R newBody) {
     return new ReceivedWebhook<>(id, url, method, headers, newBody, rawBody, json, receivedAt);
   }

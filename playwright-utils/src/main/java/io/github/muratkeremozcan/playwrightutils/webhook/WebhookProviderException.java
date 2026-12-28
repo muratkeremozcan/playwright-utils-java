@@ -9,4 +9,9 @@ public final class WebhookProviderException extends RuntimeException {
   public WebhookProviderException(String message) {
     super(message);
   }
+
+  /** Creates the exception with the failure behind it. */
+  public WebhookProviderException(String message, Throwable cause) {
+    super(message, cause);
+  }
 }

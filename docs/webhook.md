@@ -4,7 +4,14 @@ Waits for the webhooks a test expects. Your application sends them to a mock ser
 
 You describe a webhook with a template, wait for it, and get it back with a typed body. If it never arrives, the error shows what you expected and what arrived.
 
-The library has a provider for WireMock and for every server that offers WireMock's `/__admin/requests` API. For other servers, [write your own provider](#other-mock-servers).
+| Mock server | Provider |
+| --- | --- |
+| WireMock, and every server that offers its `/__admin/requests` API | [`WireMockWebhookProvider`](#wiremock-provider) |
+| MockServer | [`MockServerWebhookProvider`](#mockserver-provider) |
+| Mockoon | [`MockoonWebhookProvider`](#mockoon-provider) |
+| Any other | [Write your own](#other-mock-servers) |
+
+To change the server, change the provider. Templates, waits and tests stay the same, unless a filter matches the host: WireMock reports the full URL, and the other two report the path and query.
 
 ## Plain use
 
@@ -114,6 +121,8 @@ WebhookRegistry registry =
 
 **A full reset breaks parallel tests.** It erases every webhook in the journal, including one that another test is still waiting for. That test then times out. Set `cleanup = CleanupStrategy.MATCHED_ONLY` as soon as tests share a mock server and run in parallel. This also applies to two test runs that use one server.
 
+MockServer and Mockoon cannot delete a single webhook. With them, `MATCHED_ONLY` deletes nothing and reports no error. Parallel tests stay correct, because each registry ignores what arrived before it and each template matches its own test's data. The log keeps growing, so mind its size limit: [MockServer](#mockserver-provider), [Mockoon](#mockoon-provider).
+
 `MATCHED_ONLY` leaves the webhooks that no test waited for, so reset a long-lived server from time to time.
 
 A failed cleanup is logged as a warning, and the test keeps its result.
@@ -193,7 +202,7 @@ All exceptions are unchecked.
 | --- | --- |
 | `WebhookTimeoutException` | Too few matching webhooks arrived in time |
 | `WebhookPayloadException` | A webhook passed every matcher, and its body does not fit the type |
-| `WebhookProviderException` | The mock server's answer is an error or is not in the expected format |
+| `WebhookProviderException` | The mock server's answer is an error, such as a rejected admin token, or is not in the expected format |
 | `ApiNetworkException` | The mock server did not answer when the registry was created |
 | `RecurseCommandException` | Reading the journal failed during a wait. The cause is one of the two exceptions above |
 | `RecursePredicateException` | A predicate threw something other than an `AssertionError` |
@@ -222,6 +231,83 @@ The exception also has `templateName()`, `timeout()`, `totalReceived()`, `receiv
 | `removeByCriteria(criteria)` | `POST /__admin/requests/remove` |
 
 The criteria are a WireMock request pattern, such as `Map.of("method", "POST", "urlPath", "/webhooks")`.
+
+## MockServer provider
+
+```java
+class MockServerWebhooks implements WebhookProviderFactory {
+
+  @Override
+  public WebhookProvider create(ApiRequest apiRequest) {
+    return new MockServerWebhookProvider(apiRequest, "http://localhost:1080");
+  }
+}
+```
+
+Start the server with a log that is large enough for the whole test run:
+
+```bash
+docker run --rm -p 1080:1080 -e MOCKSERVER_MAX_LOG_ENTRIES=10000 mockserver/mockserver:9.4.1
+```
+
+| Method | MockServer endpoint |
+| --- | --- |
+| `list(filter)` | `PUT /mockserver/retrieve?type=REQUESTS&format=LOG_ENTRIES`, filtered in the library |
+| `delete(id)` | None. Does nothing |
+| `reset()` | `PUT /mockserver/clear?type=log`, which keeps the expectations |
+
+- **Size limit:** `MOCKSERVER_MAX_LOG_ENTRIES` counts log events, and one request takes several. When the log is full, MockServer drops the oldest events without a warning. A webhook that is dropped before the test reads it is lost, and the wait times out.
+- **Expectation:** add one for the webhook path. Without it, MockServer answers with an error status, and an application that retries sends the webhook again.
+- **Bodies:** MockServer parses a JSON body and writes it again, so `rawBody()` can differ in whitespace, and numbers with more than about 17 digits are rounded. A binary body is Base64 text.
+- **Time:** versions that log no epoch time, such as 5.15.0, are read as UTC, which is the zone of the Docker image.
+
+The provider is tested with versions 9.4.1 and 5.15.0.
+
+## Mockoon provider
+
+```java
+class MockoonWebhooks implements WebhookProviderFactory {
+
+  @Override
+  public WebhookProvider create(ApiRequest apiRequest) {
+    return new MockoonWebhookProvider(
+        apiRequest, "http://localhost:3000", System.getenv("MOCKOON_ADMIN_API_TOKEN"));
+  }
+}
+```
+
+Start the server with a known admin token and a larger log:
+
+```bash
+docker run --rm -p 3000:3000 -v "$PWD/webhooks.json:/data/webhooks.json" mockoon/cli:9.12.0 \
+  --data /data/webhooks.json \
+  --admin-api-token "$MOCKOON_ADMIN_API_TOKEN" \
+  --max-transaction-logs 1000
+```
+
+With an installed CLI, the command is `mockoon-cli start` with the same flags.
+
+| Flag | Why |
+| --- | --- |
+| `--admin-api-token` | Current versions protect the admin API. Without the flag, Mockoon creates a random token at each start. Version 9.6.1 and older need no token, so pass null |
+| `--max-transaction-logs` | The log holds 100 entries by default |
+| `--disable-admin-api` | Leave it out. The admin API is on by default, and the provider needs it |
+
+| Method | Mockoon endpoint |
+| --- | --- |
+| `list(filter)` | `GET /mockoon-admin/logs`, filtered in the library |
+| `delete(id)` | None. Does nothing |
+| `reset()` | `POST /mockoon-admin/logs/purge`, which keeps the routes |
+
+- **Size limit:** the log counts every request, also those without a route, and the callbacks that Mockoon sends. When it is full, Mockoon drops the oldest entries without a warning. A webhook that is dropped before the test reads it is lost, and the wait times out. Set the limit above the number of requests that arrive between two resets.
+- **Headers:** current versions replace the value of credential headers such as `Authorization`, `Cookie` and `X-Api-Key` with `[REDACTED]`.
+- **Left out:** the provider skips callbacks that Mockoon sent and calls to its admin API.
+
+The provider is tested with versions 9.12.0 and 9.5.0.
+
+### Ids
+
+MockServer and Mockoon supply an id with each log entry in current versions, and the provider uses it. For older versions the provider derives one from the time, the content, and the position among identical entries. Derived ids stay the same when more webhooks arrive and when the server drops its oldest entries. One case cannot be told apart: between two reads, a webhook is dropped and an identical one of the same millisecond arrives.
 
 ## Other mock servers
 
@@ -296,4 +382,8 @@ class CustomWebhookProvider implements WebhookProvider {
 | The timeout message has counts and matchers | It also lists the webhooks |
 | A webhook that is not JSON logs a warning at every check | It appears in the timeout message |
 | An answer with an error status from the mock server goes unnoticed or fails later | `WebhookProviderException` |
+| The MockServer and Mockoon providers number the entries anew at each call | Ids are stable, so the registry can recognize older webhooks |
+| The MockServer provider reads `REQUEST_RESPONSES` as JSON, which fails for the whole log when one body is broken JSON | It reads the log entries, which include broken bodies |
+| The Mockoon provider sends no admin token and reads the first ten entries | It sends the token and reads the whole log |
+| `deleteById` on MockServer and Mockoon logs a warning each time | `delete` does nothing |
 | `toJSON()` on the timeout error | Left out. Use the accessors |
