@@ -33,3 +33,8 @@ playwright-logs/
 /.agents/
 /.claude/
 /_bmad/
+
+# VitePress docs site
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

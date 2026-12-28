@@ -2,6 +2,8 @@
 
 API end-to-end test utilities for Playwright Java and JUnit 6, ported from [playwright-utils](https://github.com/seontechnologies/playwright-utils).
 
+**[Read the full documentation](https://muratkeremozcan.github.io/playwright-utils-java/)** or browse the [docs folder](./docs).
+
 The library covers API tests only. It uses no Playwright `Page`, `BrowserContext` or `Browser`, needs no browser download, and works when JUnit runs tests in parallel.
 
 ## One pattern, two ways to use

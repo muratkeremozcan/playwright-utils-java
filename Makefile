@@ -75,6 +75,16 @@ publish-local:
 test-consumer: publish-local
 	cd consumer-test && ../gradlew test --rerun-tasks --refresh-dependencies
 
+# --- Docs ---
+
+.PHONY: docs-dev
+docs-dev:
+	npm --prefix docs run dev
+
+.PHONY: docs-build
+docs-build:
+	npm --prefix docs run build
+
 # --- Code quality ---
 
 .PHONY: format
