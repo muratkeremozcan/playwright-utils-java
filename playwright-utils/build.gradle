@@ -1,6 +1,7 @@
 plugins {
 	id 'java-library'
 	id 'maven-publish'
+	id 'signing'
 }
 
 configurations {
@@ -126,6 +127,70 @@ publishing {
 							node.appendNode('optional', 'true')
 						}
 					}
+				}
+			}
+		}
+	}
+	repositories {
+		maven {
+			name = 'GitHubPackages'
+			url = uri('https://maven.pkg.github.com/muratkeremozcan/playwright-utils-java')
+			credentials {
+				username = findProperty('gpr.user') ?: System.getenv('GITHUB_ACTOR')
+				password = findProperty('gpr.key') ?: System.getenv('GITHUB_TOKEN')
+			}
+		}
+		maven {
+			name = 'CentralStaging'
+			url = layout.buildDirectory.dir('central-staging')
+		}
+	}
+}
+
+signing {
+	def signingKey = findProperty('signingKey') ?: System.getenv('GPG_SIGNING_KEY')
+	def signingPassword = findProperty('signingPassword') ?: System.getenv('GPG_SIGNING_PASSWORD')
+	setRequired({
+		signingKey != null || gradle.taskGraph.hasTask(':playwright-utils:centralBundle')
+	})
+	if (signingKey != null && signingPassword != null) {
+		useInMemoryPgpKeys(signingKey as String, signingPassword as String)
+	}
+	sign publishing.publications.mavenJava
+}
+
+def centralStagingDir = layout.buildDirectory.dir('central-staging')
+
+tasks.register('cleanCentralStaging', Delete) {
+	delete centralStagingDir
+}
+
+tasks.named('publishMavenJavaPublicationToCentralStagingRepository') {
+	dependsOn 'cleanCentralStaging'
+}
+
+tasks.register('centralBundle', Zip) {
+	group = 'publishing'
+	description = 'Build a signed zip bundle ready for the Sonatype Central Portal Publisher API'
+	dependsOn 'verifyPom', 'publishMavenJavaPublicationToCentralStagingRepository'
+	def bundleVersion = project.version.toString()
+	archiveBaseName = 'playwright-utils'
+	archiveClassifier = 'central-bundle'
+	destinationDirectory = layout.buildDirectory.dir('distributions')
+	from(centralStagingDir) {
+		include "io/github/muratkeremozcan/playwright-utils/${bundleVersion}/**"
+	}
+	doLast {
+		def zipFile = archiveFile.get().asFile
+		def entries = new java.util.zip.ZipFile(zipFile).withCloseable { zf ->
+			zf.entries().collect { it.name } as Set
+		}
+		def prefix = "io/github/muratkeremozcan/playwright-utils/${bundleVersion}/playwright-utils-${bundleVersion}"
+		['.jar', '-sources.jar', '-javadoc.jar', '.pom'].each { ext ->
+			['', '.asc', '.md5', '.sha1'].each { suffix ->
+				def expected = "${prefix}${ext}${suffix}".toString()
+				if (!entries.contains(expected)) {
+					throw new GradleException("Central bundle is missing required entry: ${expected}")
 				}
 			}
 		}

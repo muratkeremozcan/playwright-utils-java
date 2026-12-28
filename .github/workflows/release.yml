@@ -1,0 +1,279 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v (e.g. 0.1.0)"
+        required: true
+        type: string
+      dry_run:
+        description: "Verify build, consumer check, and signed bundle without publishing"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve release version
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$REF_NAME"
+            VERSION="${TAG#v}"
+          else
+            VERSION="${INPUT_VERSION#v}"
+            TAG="v${VERSION}"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release version: $VERSION"
+            exit 1
+          fi
+          if [[ "$VERSION" == *-SNAPSHOT ]]; then
+            echo "::error::Release version must not be a SNAPSHOT: $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Check formatting
+        run: make format
+
+      - name: Lint
+        run: make lint
+
+      - name: Build and unit tests
+        run: ./gradlew preCommit -PreleaseVersion="${{ steps.meta.outputs.version }}"
+
+      - name: Publish release version locally and run consumer check
+        run: |
+          ./gradlew :playwright-utils:publishToMavenLocal -PreleaseVersion="${{ steps.meta.outputs.version }}"
+          cd consumer-test && ../gradlew test -PplaywrightUtilsVersion="${{ steps.meta.outputs.version }}" --rerun-tasks --refresh-dependencies
+
+      - name: Build and verify signed Maven Central bundle
+        env:
+          GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+          GPG_SIGNING_PASSWORD: ${{ secrets.GPG_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$GPG_SIGNING_KEY" ] || [ -z "$GPG_SIGNING_PASSWORD" ]; then
+            echo "::error::GPG_SIGNING_KEY and GPG_SIGNING_PASSWORD secrets are required"
+            exit 1
+          fi
+          ./gradlew :playwright-utils:centralBundle -PreleaseVersion="${{ steps.meta.outputs.version }}"
+
+      - name: Upload signed bundle for publish jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: central-bundle-${{ steps.meta.outputs.version }}
+          path: playwright-utils/build/distributions/playwright-utils-${{ steps.meta.outputs.version }}-central-bundle.zip
+          retention-days: 1
+
+  publish-github-packages:
+    needs: verify
+    if: github.event_name == 'push' || inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Publish signed artifacts to GitHub Packages
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+          GPG_SIGNING_PASSWORD: ${{ secrets.GPG_SIGNING_PASSWORD }}
+        run: ./gradlew :playwright-utils:publishMavenJavaPublicationToGitHubPackagesRepository -PreleaseVersion="${{ needs.verify.outputs.version }}"
+
+  publish-maven-central:
+    needs: verify
+    if: github.event_name == 'push' || inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Build signed Maven Central bundle
+        env:
+          GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+          GPG_SIGNING_PASSWORD: ${{ secrets.GPG_SIGNING_PASSWORD }}
+        run: ./gradlew :playwright-utils:centralBundle -PreleaseVersion="${{ needs.verify.outputs.version }}"
+
+      - name: Upload and publish to Sonatype Central Portal
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          if [ -z "$MAVEN_CENTRAL_USERNAME" ] || [ -z "$MAVEN_CENTRAL_PASSWORD" ]; then
+            echo "::error::MAVEN_CENTRAL_USERNAME and MAVEN_CENTRAL_PASSWORD secrets are required"
+            exit 1
+          fi
+          AUTH_HEADER="Bearer $(printf '%s:%s' "$MAVEN_CENTRAL_USERNAME" "$MAVEN_CENTRAL_PASSWORD" | base64 | tr -d '\n')"
+          BUNDLE="playwright-utils/build/distributions/playwright-utils-${VERSION}-central-bundle.zip"
+
+          HTTP_OUT=$(mktemp)
+          HTTP_CODE=$(curl -sS -o "$HTTP_OUT" -w "%{http_code}" \
+            --request POST \
+            --url "https://central.sonatype.com/api/v1/publisher/upload?publishingType=AUTOMATIC&name=playwright-utils-${VERSION}" \
+            --header "Authorization: ${AUTH_HEADER}" \
+            --form "bundle=@${BUNDLE}")
+          DEPLOYMENT_ID=$(cat "$HTTP_OUT")
+          rm -f "$HTTP_OUT"
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "::error::Central Portal upload failed (HTTP ${HTTP_CODE}): ${DEPLOYMENT_ID}"
+            exit 1
+          fi
+          echo "Central Portal deployment ID: ${DEPLOYMENT_ID}"
+
+          for attempt in $(seq 1 60); do
+            STATUS_JSON=$(curl -fsS --request POST \
+              --url "https://central.sonatype.com/api/v1/publisher/status?id=${DEPLOYMENT_ID}" \
+              --header "Authorization: ${AUTH_HEADER}")
+            STATE=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1]).get("deploymentState", ""))' "$STATUS_JSON")
+            echo "Poll ${attempt}: state=${STATE}"
+            case "$STATE" in
+              PUBLISHED)
+                echo "Published io.github.muratkeremozcan:playwright-utils:${VERSION} to Maven Central"
+                exit 0
+                ;;
+              FAILED)
+                echo "::error::Central Portal deployment failed: ${STATUS_JSON}"
+                exit 1
+                ;;
+            esac
+            sleep 15
+          done
+          echo "::error::Timed out waiting for Central Portal deployment ${DEPLOYMENT_ID}"
+          exit 1
+
+  github-release:
+    needs: [verify, publish-github-packages, publish-maven-central]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Generate release notes from Conventional Commits
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+
+          tag = os.environ["TAG"]
+          version = os.environ["VERSION"]
+
+          prev = subprocess.run(
+              ["git", "describe", "--tags", "--abbrev=0", f"{tag}^"],
+              capture_output=True,
+              text=True,
+          )
+          rev_range = f"{prev.stdout.strip()}..{tag}" if prev.returncode == 0 and prev.stdout.strip() else tag
+          log = subprocess.check_output(
+              ["git", "log", "--no-merges", "--pretty=format:%h %s", rev_range],
+              text=True,
+          ).splitlines()
+
+          groups = [
+              ("Features", ("feat:", "feat(")),
+              ("Fixes", ("fix:", "fix(")),
+              ("Documentation", ("docs:", "docs(")),
+              ("Build and CI", ("build:", "build(", "ci:", "ci(")),
+          ]
+          buckets = {name: [] for name, _ in groups}
+          other = []
+          for line in log:
+              if not line.strip():
+                  continue
+              sha, subject = line.split(" ", 1)
+              matched = False
+              for name, prefixes in groups:
+                  if subject.startswith(prefixes):
+                      buckets[name].append(f"- {subject} ({sha})")
+                      matched = True
+                      break
+              if not matched:
+                  other.append(f"- {subject} ({sha})")
+
+          out = [f"# playwright-utils-java {version}", ""]
+          out.append("Published to Maven Central and GitHub Packages as `io.github.muratkeremozcan:playwright-utils:" + version + "`.")
+          out.append("")
+          for name, _ in groups:
+              if buckets[name]:
+                  out.append(f"## {name}")
+                  out.extend(buckets[name])
+                  out.append("")
+          if other:
+              out.append("## Other changes")
+              out.extend(other)
+              out.append("")
+
+          with open("release-notes.md", "w", encoding="utf-8") as fh:
+              fh.write("\n".join(out).strip() + "\n")
+          PY
+          cat release-notes.md
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: gh release create "$TAG" --title "$TAG" --notes-file release-notes.md
