@@ -74,3 +74,5 @@ Medium review by one independent Codex reviewer. Four findings:
 - Fixed in the docs: an empty text body counts as an empty string.
 - Rejected: decimals in the checked tree round to a double. It only matters beyond 15 significant digits, and the typed body keeps every digit.
 - Rejected: `$dynamicRef` is unsupported. It fails with a clear message and never passes silently. Recursive schemas work through `$ref`.
+
+Codex Security: skipped at Murat's request.
