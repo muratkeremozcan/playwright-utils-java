@@ -1,0 +1,11 @@
+{
+  "modules": [
+    { "name": ":playwright-utils", "folder": "playwright-utils" },
+    { "name": ":backend", "folder": "sample-app/backend" },
+    { "name": ":playwright-tests", "folder": "playwright-tests", "needsServer": true }
+  ],
+  "skipPatterns": ["**/*.md", "docs/**", "config/**"],
+  "testPatterns": ["**/*Test.java", "**/*Tests.java"],
+  "percentage": 100,
+  "repeat": 3
+}

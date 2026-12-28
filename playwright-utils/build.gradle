@@ -49,3 +49,23 @@ tasks.register('dockerTest', Test) {
 		includeTags 'docker'
 	}
 }
+
+tasks.register('burnInLauncher') {
+	description = 'Write the script that `make burn-in` runs once Gradle has ended'
+	// Burn-in starts Gradle itself, and a build inside a build waits for the outer one's locks.
+	def java = javaToolchains.launcherFor(project.java.toolchain).map { it.executablePath.asFile.path }
+	def classpath = sourceSets.main.runtimeClasspath
+	def script = layout.buildDirectory.file('burn-in/launcher')
+	inputs.property('java', java)
+	inputs.files(classpath).withPropertyName('classpath')
+	outputs.file(script)
+	doLast {
+		def quote = { "'" + it.replace("'", "'\\''") + "'" }
+		def file = script.get().asFile
+		file.text = """#!/bin/sh
+exec ${quote(java.get())} -cp ${quote(classpath.asPath)} \\
+	io.github.muratkeremozcan.playwrightutils.burnin.BurnIn "\$@"
+"""
+		file.executable = true
+	}
+}

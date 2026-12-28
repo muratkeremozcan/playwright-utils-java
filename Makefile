@@ -47,6 +47,20 @@ test-lib:
 test-e2e:
 	BASE_URL="$${BASE_URL:-$(BACKEND_URL)}" ./gradlew :playwright-tests:test
 
+# Repeats the tests that a change affects. Set BASE, SHARD or REPEAT to change what runs, as in
+# `make burn-in BASE=main SHARD=1/2 REPEAT=5`. LIST=true only names the tests. Tests that need the
+# backend are left out while it is down, and REQUIRE_BACKEND=true makes that a failure.
+# The shell reads the variables, so that make does not expand a `$` in a branch name.
+.PHONY: burn-in
+burn-in:
+	./gradlew testClasses :playwright-utils:burnInLauncher
+	@BASE_URL="$${BASE_URL:-$(BACKEND_URL)}" playwright-utils/build/burn-in/launcher \
+		--base="$${BASE:-main}" \
+		$${SHARD:+"--shard=$$SHARD"} \
+		$${REPEAT:+"--repeat=$$REPEAT"} \
+		$$([ "$$LIST" = true ] && echo --list) \
+		$$([ "$$REQUIRE_BACKEND" = true ] && echo --require-server)
+
 .PHONY: clean
 clean:
 	./gradlew clean
