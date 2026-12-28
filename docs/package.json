@@ -1,0 +1,13 @@
+{
+  "name": "playwright-utils-java-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "DOCS_BASE=/ vitepress dev .",
+    "build": "vitepress build .",
+    "preview": "vitepress preview ."
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}
