@@ -138,7 +138,7 @@ public final class AuthSession {
   private Optional<Credentials> ifValid(StorageState state) {
     try {
       return credentials(state).filter(stored -> !provider.isExpired(stored.token()));
-    } catch (RuntimeException e) {
+    } catch (RuntimeException | AssertionError e) {
       // The message could quote the token.
       Loggers.get()
           .warning("The auth provider could not check the stored token: " + e.getClass().getName());
@@ -177,7 +177,7 @@ public final class AuthSession {
   private Optional<Credentials> newCredentials(StorageState state, Identity identity) {
     try {
       return credentials(state);
-    } catch (RuntimeException e) {
+    } catch (RuntimeException | AssertionError e) {
       throw new AuthSessionException(
           "The auth provider could not extract the token from the result of its login as %s: %s"
               .formatted(identity, e.getClass().getName()));

@@ -41,6 +41,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -211,12 +212,29 @@ class AuthSessionTest {
 
   @Test
   void replacesTokenThatTheProviderCannotCheck() {
+    assertRenewedWhenTheCheckFails(AuthSessionTest::failToRead);
+  }
+
+  @Test
+  void replacesTokenThatFailsAnAssertionInTheProvider() {
+    assertRenewedWhenTheCheckFails(AuthSessionTest::failExpiryAssertion);
+  }
+
+  private static boolean failToRead(String token) {
+    throw new IllegalStateException("cannot decode " + token);
+  }
+
+  private static boolean failExpiryAssertion(String token) {
+    throw new AssertionError("bad " + token);
+  }
+
+  private void assertRenewedWhenTheCheckFails(Predicate<String> check) {
     session.token(ADMIN);
     var failing =
         new StubProvider() {
           @Override
           public boolean isExpired(String token) {
-            throw new IllegalStateException("cannot decode " + token);
+            return check.test(token);
           }
         };
 
@@ -438,6 +456,15 @@ class AuthSessionTest {
   private static Optional<String> failToDecode(StorageState state) {
     throw new IllegalStateException(
         "cannot decode " + state.cookie(StubProvider.COOKIE).orElseThrow());
+  }
+
+  @Test
+  void hidesTheMessageOfFailedAssertionInTheProvider() {
+    assertExtractionFailure(AuthSessionTest::failToAssert, "AssertionError");
+  }
+
+  private static Optional<String> failToAssert(StorageState state) {
+    throw new AssertionError("bad " + state.cookie(StubProvider.COOKIE).orElseThrow());
   }
 
   @Test

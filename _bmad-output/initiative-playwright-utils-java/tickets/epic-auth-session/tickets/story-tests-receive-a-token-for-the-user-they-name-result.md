@@ -50,3 +50,10 @@ The complete Java examples in `docs/auth-session.md` compile against the library
 - Ruling: `@AuthSessionEnabled(false)` wins over any named user, as `authSessionEnabled` does in TypeScript. Cost if wrong: a method that names a user must also turn auth back on.
 - Ruling: a `@BeforeEach` or constructor parameter gets the user of the test about to run. An annotation on the `@BeforeEach` method itself wins. Cost if wrong: name the user on the parameter.
 - Ruling: `@AuthToken` on a type other than `String` fails with its own message. Cost if wrong: another extension cannot claim that parameter.
+
+## Review
+
+
+Medium review by one independent reviewer. One finding, fixed: an `AssertionError` from the provider's `extractToken` or `isExpired` escaped with its message, which could quote the token.
+
+Codex Security: skipped at Murat's request.
