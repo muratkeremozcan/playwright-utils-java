@@ -47,3 +47,15 @@ Further checks:
 - Ruling: the config is JSON, read strictly. It lists the modules, because the analyzer needs them. Cost if wrong: a new module must be added by hand.
 - Ruling: CI uses one job without shards. Cost if wrong: add a matrix that sets `SHARD`.
 - Ruling: a small generated script starts the runner on the JDK 21 toolchain, so an older default JDK works. Cost if wrong: one task to maintain.
+
+## Review
+
+Medium review by one independent Codex reviewer. Five findings:
+
+- Fixed: the server check could wait for an endless response body. It now sends `HEAD`.
+- Fixed: a test passed without the custom test patterns it names.
+- Fixed in the docs: two burn-ins in one checkout share `build/burn-in`, so run one at a time.
+- Rejected: classes with only parameterized tests are skipped. A real `--test-dry-run` of `PathPatternsTest` reports both of its methods.
+- Rejected: `"folder": false` in the config is read as text. No person or tool writes that.
+
+Codex Security: skipped at Murat's request.

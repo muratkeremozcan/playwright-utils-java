@@ -227,7 +227,7 @@ class BurnInTest {
   void readsPatternsRepeatsAndPercentageFromTheConfigFile() {
     var project = projectWithTests("A", "B", "C", "D");
     project
-        .javaClass("api/src/test/java", "OtherCheck", "")
+        .javaClass("api/src/test/java", "ACheck", "")
         .write(
             CONFIG,
             """
@@ -241,12 +241,12 @@ class BurnInTest {
             """);
     final var gradle = FakeGradle.install(project);
     project.compile("api").commitAndBranch();
-    edit(project, "ATest", "BTest", "CTest", "DTest", "OtherCheck");
+    edit(project, "ATest", "BTest", "CTest", "DTest", "ACheck");
 
     assertThat(burnIn(project)).isEqualTo(BurnIn.PASSED);
 
     // Four of the five changed tests are not skipped, and half of them are two.
-    assertThat(gradle.repetitions()).containsOnly(List.of(A, C)).hasSize(5);
+    assertThat(gradle.repetitions()).containsOnly(List.of("app.ACheck", A)).hasSize(5);
   }
 
   @Test

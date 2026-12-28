@@ -17,7 +17,8 @@ final class ServerCheck {
   /** Returns true for any HTTP answer, because no route is known to exist. */
   static boolean answers(String url) {
     try (var client = HttpClient.newBuilder().connectTimeout(TIMEOUT).build()) {
-      var request = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT).build();
+      // The time limit covers the headers only, and a GET could then wait for an endless body.
+      var request = HttpRequest.newBuilder(URI.create(url)).HEAD().timeout(TIMEOUT).build();
       client.send(request, BodyHandlers.discarding());
       return true;
     } catch (IOException e) {

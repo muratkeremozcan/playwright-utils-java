@@ -24,6 +24,8 @@ Burn-in runs the `test` task of each module with its settings, tags included. Gr
 | Has none, for example because the tag `docker` excludes them all | Names it in a warning and leaves it out |
 | Has only disabled tests | Repeats the class, then names it in a warning, because nothing ran |
 
+Run one burn-in at a time in a checkout. They share the folder `build/burn-in`.
+
 When no test ran at all, the last line says `Burn-in ran no test`, and the command succeeds. Repeat tests tagged `docker` by hand with `./gradlew :playwright-utils:dockerTest --rerun`.
 
 ### Tests that need the backend
