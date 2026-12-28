@@ -1,0 +1,20 @@
+// Applied after the project's own configuration, so that these settings win.
+def reports = new File(gradle.startParameter.projectProperties['burnInReports'])
+
+gradle.projectsEvaluated {
+	rootProject.allprojects {
+		tasks.withType(Test).configureEach { test ->
+			def folder = new File(reports, test.path.substring(1).replace(':', '/'))
+			test.reports.junitXml.required = true
+			test.reports.junitXml.outputLocation = new File(folder, 'xml')
+			test.reports.html.outputLocation = new File(folder, 'html')
+			test.binaryResultsDirectory = new File(folder, 'binary')
+			// Burn-in reads the reports and names the classes that hold nothing to run.
+			test.filter.failOnNoMatchingTests = false
+			if (test.hasProperty('failOnNoDiscoveredTests')) {
+				test.failOnNoDiscoveredTests = false
+			}
+			test.ignoreFailures = false
+		}
+	}
+}

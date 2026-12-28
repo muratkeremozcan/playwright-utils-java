@@ -1,12 +1,103 @@
 # Burn-in
 
-Burn-in finds the test classes that a change can affect, so that they can be repeated before the change is merged. A flaky test then fails on the pull request that introduced it.
+Burn-in repeats the tests that a change can affect. A flaky test then fails on the pull request that introduced it.
 
-`BurnInAnalyzer` does the finding. It asks git which files changed against a base branch, and it follows the dependencies of the compiled classes from those files to the tests.
+It asks git which files changed against a base branch, follows the dependencies of the compiled classes from those files to the tests, and starts Gradle several times for the test classes it found.
+
+## Run it
+
+```bash
+make burn-in                                    # against main, three times
+make burn-in BASE=origin/main REPEAT=5
+make burn-in SHARD=1/2                          # the first of two balanced parts
+make burn-in LIST=true                          # name the tests and stop
+make burn-in REQUIRE_BACKEND=true               # fail when tests need the backend and it is down
+```
+
+Every repetition runs, even after a failure, so the summary shows how often a test failed. The command fails when any repetition fails. When the change affects no test, it says so, starts no test and succeeds.
+
+Burn-in runs the `test` task of each module with its settings, tags included. Gradle first lists the tests of the affected classes without running them. That list decides what happens to a class:
+
+| Affected class | What burn-in does |
+| --- | --- |
+| Has tests that the `test` task runs | Repeats them |
+| Has none, for example because the tag `docker` excludes them all | Names it in a warning and leaves it out |
+| Has only disabled tests | Repeats the class, then names it in a warning, because nothing ran |
+
+When no test ran at all, the last line says `Burn-in ran no test`, and the command succeeds. Repeat tests tagged `docker` by hand with `./gradlew :playwright-utils:dockerTest --rerun`.
+
+### Tests that need the backend
+
+A module with `"needsServer": true` in the config file holds tests that call the server at `BASE_URL`. `make burn-in` sets that variable as `make test-e2e` does. Burn-in calls the server once before the first repetition, and any HTTP answer will do.
+
+While the server is down, burn-in names these tests in a warning, leaves them out and repeats the rest. Library changes can then be burned in without a backend. With `REQUIRE_BACKEND=true` it fails, which is what CI uses. While `playwright-tests` holds no test, none is selected and no backend is needed.
+
+### Config file
+
+`config/burn-in.json` holds the settings:
+
+```json
+{
+  "modules": [
+    { "name": ":playwright-utils", "folder": "playwright-utils" },
+    { "name": ":playwright-tests", "folder": "playwright-tests", "needsServer": true }
+  ],
+  "skipPatterns": ["**/*.md", "docs/**", "config/**"],
+  "testPatterns": ["**/*Test.java", "**/*Tests.java"],
+  "percentage": 100,
+  "repeat": 3
+}
+```
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| `modules` | none, at least one is required | Gradle path and folder of each module, in Gradle's standard Java layout |
+| `skipPatterns`, `testPatterns`, `percentage` | see [Options](#options) | Passed to the analyzer |
+| `repeat` | `3` | How often each test runs. `REPEAT` wins over it. |
+
+An unknown name or a value of the wrong type is an error.
+
+### Shards
+
+Several jobs can share one burn-in. Each job gets its own `SHARD=i/n`. The parts hold whole test classes, do not overlap and together cover every affected class. They are balanced by the number of tests that Gradle lists, where a parameterized test counts once. A part without any class succeeds.
+
+### Reports
+
+Everything is in `build/burn-in`, which each run clears first:
+
+| Path | Holds |
+| --- | --- |
+| `selection.txt` | One line for each test class of this run: module, space, class name. Classes that need a server are listed even when it is down. |
+| `repetition-1`, `repetition-2`, ... | JUnit XML and HTML reports of each module |
+| `list.log` | Gradle's output while it listed the tests |
+
+### CI
+
+`.github/workflows/burn-in.yml` runs burn-in on each pull request against its base branch. It lists the affected tests first and starts the backend only when `selection.txt` names a test of `:playwright-tests`. The checkout fetches the full history, because git needs the commit where the branches split.
+
+### In another project
+
+`BurnIn` is a main class of the library. It needs JDK 21, the Gradle wrapper (8.3 or newer), a config file as above, and the library's runtime class path. Compile first, then start it from the root folder of the project:
+
+```bash
+./gradlew testClasses
+java -cp "$CLASS_PATH" io.github.muratkeremozcan.playwrightutils.burnin.BurnIn --base=main
+```
+
+| Argument | Default |
+| --- | --- |
+| `--base=<branch>` | `main` |
+| `--shard=<i/n>` | all tests |
+| `--repeat=<count>` | `repeat` of the config file |
+| `--config=<file>` | `config/burn-in.json` |
+| `--list` | off |
+| `--require-server` | off |
+
+Never start it inside a Gradle task. It starts Gradle itself, and the inner build would wait for the locks of the outer one. The `burnInLauncher` task in `playwright-utils/build.gradle` shows a way around that: it writes a start script, which runs after Gradle has ended.
 
 ## Plain use
 
-Compile main and test code of every module first. With Gradle, `./gradlew testClasses` does that.
+`BurnInAnalyzer` finds the affected test classes without running them. Compile main and test code of every module first. With Gradle, `./gradlew testClasses` does that.
 
 ```java
 import io.github.muratkeremozcan.playwrightutils.burnin.BurnInAnalyzer;
@@ -61,9 +152,11 @@ The folders are, in order: sources without tests, test sources, resources and co
 
 ## JUnit use
 
-The analyzer runs before the tests start and needs no JUnit extension. It selects whole top-level classes, `@Nested` classes included.
+Burn-in runs before the tests start and needs no JUnit extension. It selects whole top-level classes, `@Nested` classes included.
 
 ## Options
+
+These are the options of `BurnInOptions`.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -119,6 +212,9 @@ The analyzer sees dependencies between classes and class names in strings, as in
 | The branches share no history | `BurnInException` with git's message. In CI, fetch the full history. |
 | Git is missing, or the project root is not in a repository | `BurnInException` |
 | An option is invalid | `IllegalArgumentException` from `build()` |
+| A shard, repeat count or argument is invalid | Burn-in fails before it reads the config file or asks git. |
+| The config file is missing or invalid | Burn-in fails and names the file. |
+| Gradle cannot list the tests | Burn-in fails and shows Gradle's output. |
 | A source folder has no compiled classes, or a class file is damaged | A warning. Only changed test classes are selected, and `dependenciesRead()` is `false`. |
 | Some source files have no compiled class | A warning that lists them. The rest is analyzed as usual. |
 
@@ -131,6 +227,10 @@ Git variables that a hook exports, such as `GIT_DIR`, are ignored. The project r
 | TypeScript | Java |
 | --- | --- |
 | Follows `import` statements in the sources | Follows references between compiled classes, so the code must be compiled |
+| Runs with Playwright's `--repeat-each` | Starts Gradle once for each repetition |
+| Config in TypeScript | Config in JSON, with an error for unknown names |
+| Reads `PW_SHARD` | Takes the shard as an argument only |
+| Lists tests only for shards | Always lists them, because a tag can empty a class |
 | Compares commits only | Also includes staged, unstaged and untracked files |
 | `burnInTestPercentage: 0.5` | `percentage(50)` |
 | Samples the first tests in path order | Samples changed tests first |

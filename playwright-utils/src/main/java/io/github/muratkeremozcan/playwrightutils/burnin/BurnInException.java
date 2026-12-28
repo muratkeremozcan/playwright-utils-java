@@ -1,6 +1,6 @@
 package io.github.muratkeremozcan.playwrightutils.burnin;
 
-/** Thrown when the changes of a project cannot be determined. */
+/** Thrown when the changes of a project cannot be determined, or burn-in cannot run. */
 public class BurnInException extends RuntimeException {
 
   /** Creates an exception with a message. */
