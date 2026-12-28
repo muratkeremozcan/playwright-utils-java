@@ -1,6 +1,31 @@
 # Schema validation
 
-`SchemaValidator` checks a response body, or any other value, against a JSON Schema. A shape adds expected values on top. A failure names every broken field, with its expected and actual value.
+`validateSchema` checks a response body, or any other value, against an OpenAPI document or a JSON Schema. A shape adds expected values on top. A failure names every broken field, with its expected and actual value.
+
+```java
+import static io.github.muratkeremozcan.playwrightutils.schema.ValidateSchemaOptions.at;
+
+import io.github.muratkeremozcan.playwrightutils.api.ApiRequest;
+import java.util.Map;
+
+class CreateMovie {
+
+  record Movie(int id, String name) {}
+
+  record CreateMovieResponse(int status, Movie data) {}
+
+  Movie create(ApiRequest apiRequest, Map<String, Object> movie) {
+    var response =
+        apiRequest
+            .post("/movies")
+            .body(movie)
+            .send(CreateMovieResponse.class)
+            .validateSchema("openapi.yml", at("/movies", "POST", 200).strict());
+
+    return response.body().data();
+  }
+}
+```
 
 ## Add the libraries
 
@@ -16,6 +41,14 @@ dependencies {
 ```
 
 The first library normally brings the second one with it. When a library is absent, the failure names the one to add.
+
+## Validate a response
+
+`validateSchema` on an `ApiResponse` returns the response with the result attached, so the chain keeps its status and its typed body. `response.validationResult()` returns the result.
+
+The check runs on what the server sent. Fields that your record lacks are still checked. A missing or unreadable body fails. An empty text body counts as an empty string.
+
+The status in `at(...)` chooses the documented response. It does not check the status of the response, so assert `response.status()` too.
 
 ## Validate a body
 
@@ -45,6 +78,56 @@ A relative path starts at the working directory of the test run. With Gradle, th
 The second argument is the body: a `Map`, a `JsonNode`, a record or any other value that Jackson can write. A `String` counts as a JSON string, so parse raw JSON text first.
 
 A schema without `$schema` follows JSON Schema 2020-12. Name another draft in `$schema` to use it: draft 4, 6, 7 or 2019-09.
+
+## Validate against an OpenAPI document
+
+A schema with an `openapi` or `swagger` field is an OpenAPI document. Swagger 2.0 and OpenAPI 3.0, 3.1 and later 3.x versions work, as a file or as an object. `at(path, method, status)` chooses the documented response:
+
+```java
+import static io.github.muratkeremozcan.playwrightutils.schema.ValidateSchemaOptions.at;
+
+import io.github.muratkeremozcan.playwrightutils.schema.SchemaValidator;
+import java.util.Map;
+
+class MovieContractChecks {
+
+  void check(Object body) {
+    new SchemaValidator()
+        .validateSchema(
+            "openapi.yml",
+            body,
+            at("/movies/42", "GET", 200).strict().shape(Map.of("status", 200)));
+  }
+}
+```
+
+- **Path:** the documented path or a concrete one. `/movies/42` finds `/movies/{id}`. An exact path wins over a template, and the template with the most literal text wins over the others. A query string is ignored.
+- **Method:** in upper or lower case.
+- **Status:** the exact status is tried first, then its range such as `4XX`, then `default`.
+- **Media type:** `application/json` is tried first, then other JSON types such as `application/problem+json`, then `application/*` and `*/*`.
+- **References:** every `$ref` inside the document is followed at any depth, recursive schemas included. A broken one fails, even when the body does not use it. A remote one is never fetched.
+
+### Strict mode
+
+Use `strict()` for contract tests. The validation then fails when the document does not describe the response:
+
+| Gap | Message |
+| --- | --- |
+| No path or method given | `The OpenAPI lookup needs a path and a method` |
+| Unknown path | `Path "/actors" is not documented in the OpenAPI document` |
+| Unknown method | `Method DELETE is not documented for path "/movies"` |
+| Unknown status | `Status 500 is not documented for GET /movies 500 (documented: 200, 404)` |
+| No JSON schema | `No JSON response schema is documented for POST /movies 400` |
+
+Without `strict()`, each of these gaps logs a warning, and the body only needs a numeric `status`. The same happens when you pass an OpenAPI document without `at(...)`. A broken `$ref` in a schema that was found fails in both modes.
+
+`at(...)` and `strict()` need an OpenAPI document and fail with any other schema.
+
+### Version rules
+
+- Swagger 2.0 and OpenAPI 3.0: `nullable: true` admits `null` beside a `type`, including into its `enum`, and beside `$ref`, `allOf`, `oneOf` or `anyOf`. `exclusiveMinimum` and `exclusiveMaximum` are flags.
+- OpenAPI 3.1 and later: schemas follow JSON Schema 2020-12. `nullable` has no meaning there, so use `type: [string, "null"]`. `$id` and `$anchor` work inside the document. `$dynamicRef` is not supported and fails.
+- `readOnly`, `writeOnly` and `discriminator` change nothing in any version.
 
 ## Expect values with a shape
 
@@ -106,41 +189,46 @@ class MovieResultChecks {
 
 ## Use it in a JUnit test
 
-A validator has no state, so one field serves every test of a class, parallel ones included.
+`ApiRequestExtension` injects the request utility, and `SchemaValidatorExtension` injects a validator for bodies that you already hold:
 
 ```java
-import static io.github.muratkeremozcan.playwrightutils.schema.ValidateSchemaOptions.options;
+import static io.github.muratkeremozcan.playwrightutils.schema.ValidateSchemaOptions.at;
 
-import com.microsoft.playwright.Playwright;
+import io.github.muratkeremozcan.playwrightutils.api.ApiRequest;
+import io.github.muratkeremozcan.playwrightutils.api.ApiRequestExtension;
 import io.github.muratkeremozcan.playwrightutils.schema.SchemaValidator;
-import java.util.Map;
+import io.github.muratkeremozcan.playwrightutils.schema.SchemaValidatorExtension;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith({ApiRequestExtension.class, SchemaValidatorExtension.class})
 class MovieSchemaTest {
 
-  private static final SchemaValidator VALIDATOR = new SchemaValidator();
+  @Test
+  void chainsTheValidation(ApiRequest apiRequest) {
+    apiRequest.get("/movies").send().validateSchema("openapi.yml", at("/movies", "GET", 200).strict());
+  }
 
   @Test
-  void returnsMovies() {
-    try (var playwright = Playwright.create()) {
-      var response = playwright.request().newContext().get("http://localhost:3001/movies");
-      var body = new JsonMapper().readTree(response.body());
+  void validatesABody(ApiRequest apiRequest, SchemaValidator validator) {
+    var body = apiRequest.get("/movies").send().body();
 
-      VALIDATOR.validateSchema(
-          "schemas/movies.json", body, options().shape(Map.of("status", 200)));
-    }
+    validator.validateSchema("openapi.yml", body, at("/movies", "GET", 200).strict());
   }
 }
 ```
 
+A validator has no state, so `new SchemaValidator()` in a shared field works as well, parallel tests included.
+
 ## Options
 
-`options()` holds the defaults. Each method returns a changed copy.
+`options()` holds the defaults, and `at(...)` adds the documented response to them. Each method returns a changed copy.
 
 | Method | Default | Meaning |
 | --- | --- | --- |
 | `shape(Shape)`, `shape(Map)` | Nothing expected | Values that the body must hold |
+| `at(path, method, status)` | None | The response to look up in an OpenAPI document. It starts the chain |
+| `strict()` | Off | A gap in the OpenAPI document fails |
 | `mode(ValidationMode)` | `THROW` | `THROW` throws on failure, `RETURN` returns the failed result |
 
 ## Errors
@@ -171,6 +259,7 @@ A schema that cannot be used fails in the same way, under the path `schema`:
 - The schema breaks the rules of JSON Schema, for example with a misspelled `type`.
 - A `$ref` leads nowhere or leaves the document. The validator never fetches a reference.
 - An optional library is absent.
+- An OpenAPI document has a gap in strict mode, a broken reference or an unknown version.
 
 `format` is not checked, so `"format": "email"` accepts any text. Use `pattern` or a shape condition for such fields.
 
@@ -178,13 +267,20 @@ A schema that cannot be used fails in the same way, under the path `schema`:
 
 | TypeScript | Java |
 | --- | --- |
-| Zod, JSON Schema and OpenAPI | JSON Schema |
+| Zod, JSON Schema and OpenAPI | JSON Schema and OpenAPI |
 | `validateSchema(data, schema, options)` as a function, `(schema, data, options)` as a fixture | `validateSchema(schema, body, options)` everywhere |
 | The plain function always returns the result | `THROW` and `RETURN` modes apply everywhere |
 | Functions in the shape object | `matching(name, type, condition)` |
 | `name.first` paths for shapes, `/name/first` for schemas | `/name/first` for both |
 | Arrays in a shape never match | Lists in a shape are compared by content |
 | JSON Schema draft 7 when the schema names none | JSON Schema 2020-12 |
+| `path`, `endpoint`, `method` and `status`, with 200 as the default status | `at(path, method, status)` |
+| `strictOpenApi: true` | `strict()` |
+| Templates, status ranges and nested references need strict mode | Both modes find them |
+| The fallback also needs `data` to be an object, and a missing path or method causes no warning | The fallback needs a numeric `status` only, and always warns |
+| OpenAPI options are ignored for a JSON Schema | They fail |
+| `*/*` counts as no JSON schema | It counts when no JSON type is documented |
+| `response.validationResult` | `response.validationResult()` |
 | `null` bodies and bodies above 1 MB are rejected | The schema decides, at any size |
 | `ValidationError.validationResult` | `ValidationException.result()` |
 | `schemaFormat`, `validationTime`, `schema` and `uiData` in the result | Left out |

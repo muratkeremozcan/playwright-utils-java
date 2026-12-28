@@ -32,6 +32,9 @@ final class JsonSchemaEngine {
       return compile(schema).validate(body).stream().map(JsonSchemaEngine::toDetail).toList();
     } catch (SchemaException e) {
       throw new SchemaSetupException("The schema cannot be used: " + e.getMessage(), e);
+    } catch (StackOverflowError e) {
+      throw new SchemaSetupException(
+          "The schema cannot be used: a $ref leads back to itself without going a level deeper", e);
     }
   }
 
