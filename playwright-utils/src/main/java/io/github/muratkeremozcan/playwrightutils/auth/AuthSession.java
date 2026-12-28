@@ -151,7 +151,7 @@ public final class AuthSession {
     Loggers.get().info("Logging in as " + identity);
     var state = logIn(identity, apiRequest);
     var created =
-        credentials(state)
+        newCredentials(state, identity)
             .orElseThrow(() ->
                 new AuthSessionException(
                     "The auth provider found no token in the result of its login as " + identity));
@@ -169,6 +169,18 @@ public final class AuthSession {
       throw loginFailed(identity, e);
     } catch (Exception | AssertionError e) {
       throw loginFailed(identity, e);
+    }
+  }
+
+  // The provider's message could quote the token, and a cause would print it in every report.
+  @SuppressWarnings("PMD.PreserveStackTrace")
+  private Optional<Credentials> newCredentials(StorageState state, Identity identity) {
+    try {
+      return credentials(state);
+    } catch (RuntimeException e) {
+      throw new AuthSessionException(
+          "The auth provider could not extract the token from the result of its login as %s: %s"
+              .formatted(identity, e.getClass().getName()));
     }
   }
 

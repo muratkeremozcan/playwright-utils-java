@@ -80,7 +80,9 @@ class PlainUse {
       var request = playwright.request().newContext(baseUrl);
 
       String token = session.token(request);
-      String adminToken = session.token(request, AuthOptions.forUser("admin"));
+
+      var adminRequest = playwright.request().newContext(baseUrl);
+      String adminToken = session.token(adminRequest, AuthOptions.forUser("admin"));
 
       session.clearToken(AuthOptions.forUser("admin"));
     }
@@ -95,7 +97,7 @@ If your provider logs in without Playwright, leave the request context out: `ses
 To send requests as a user, load the storage state into a new context:
 
 ```java
-var state = session.storageState(request, AuthOptions.forUser("admin"));
+var state = session.storageState(adminRequest, AuthOptions.forUser("admin"));
 var asAdmin =
     playwright.request().newContext(baseUrl.setStorageState(state.json()));
 ```
@@ -242,6 +244,7 @@ Failures throw `AuthSessionException`. For a parameter, JUnit wraps it, keeps it
 | No provider configured | Exception that names `AuthSession.configure(provider)` |
 | The login throws, or its request context cannot be opened | Exception with the user and environment, and the original as its cause |
 | The login result holds no token | Exception with the user and environment. Nothing is stored |
+| `extractToken` fails on the login result | Exception with the user, the environment and the class of the failure. Its message is left out, because it could quote the token. Nothing is stored |
 | The stored file is corrupt, or your provider fails to check it | A warning, then a new login |
 | The environment or user is blank | Exception |
 | `@AuthToken` is on a parameter that is no `String` | JUnit's `ParameterResolutionException` |

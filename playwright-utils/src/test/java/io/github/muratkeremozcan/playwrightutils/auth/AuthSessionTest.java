@@ -9,6 +9,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
+import static org.assertj.core.util.Throwables.getStackTrace;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
@@ -38,6 +40,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -425,6 +428,44 @@ class AuthSessionTest {
         .hasMessageContainingAll("no token", "admin", "local")
         .hasMessageNotContaining("secret");
     assertThat(root.resolve("local/admin/storage-state.json")).doesNotExist();
+  }
+
+  @Test
+  void hidesTheMessageOfProviderThatCannotReadItsOwnLogin() {
+    assertExtractionFailure(AuthSessionTest::failToDecode, "IllegalStateException");
+  }
+
+  private static Optional<String> failToDecode(StorageState state) {
+    throw new IllegalStateException(
+        "cannot decode " + state.cookie(StubProvider.COOKIE).orElseThrow());
+  }
+
+  @Test
+  void namesUserAndEnvironmentWhenTheProviderExtractsNull() {
+    Map<StorageState, Optional<String>> nothing = Map.of();
+    assertExtractionFailure(nothing::get, "NullPointerException");
+  }
+
+  private void assertExtractionFailure(
+      Function<StorageState, Optional<String>> extraction, String failureName) {
+    var failing =
+        sessionFor(
+            new StubProvider() {
+              @Override
+              public Optional<String> extractToken(StorageState storageState) {
+                return extraction.apply(storageState);
+              }
+            });
+
+    assertThatThrownBy(() -> failing.token(ADMIN))
+        .isInstanceOf(AuthSessionException.class)
+        .hasMessageContainingAll("admin", "local", failureName)
+        .hasNoCause()
+        .hasNoSuppressedExceptions()
+        .extracting(failure -> getStackTrace(failure), STRING)
+        .doesNotContain("secret");
+    assertThat(root.resolve("local/admin/storage-state.json")).doesNotExist();
+    assertNothingSecretLogged();
   }
 
   @Test
