@@ -1,0 +1,13 @@
+rootProject.name = 'playwright-utils-consumer-test'
+
+dependencyResolutionManagement {
+	repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+	repositories {
+		mavenLocal {
+			content {
+				includeGroup 'io.github.muratkeremozcan'
+			}
+		}
+		mavenCentral()
+	}
+}

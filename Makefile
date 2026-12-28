@@ -65,6 +65,16 @@ burn-in:
 clean:
 	./gradlew clean
 
+# --- Publish ---
+
+.PHONY: publish-local
+publish-local:
+	./gradlew :playwright-utils:publishToMavenLocal
+
+.PHONY: test-consumer
+test-consumer: publish-local
+	cd consumer-test && ../gradlew test --rerun-tasks --refresh-dependencies
+
 # --- Code quality ---
 
 .PHONY: format
