@@ -16,7 +16,7 @@ export default defineConfig({
   ],
 
   themeConfig: {
-    logo: `${base}logo.svg`,
+    logo: '/logo.svg',
 
     nav: [
       { text: 'Home', link: '/' },
