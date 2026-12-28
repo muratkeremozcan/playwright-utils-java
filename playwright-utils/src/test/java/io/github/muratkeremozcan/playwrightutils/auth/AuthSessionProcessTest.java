@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,17 @@ class AuthSessionProcessTest {
   }
 
   @Test
+  void readsTheEnvironmentVariableOfTheProcess() throws IOException {
+    var process = startIn(Optional.of("staging"), "ask");
+    letLogin(process);
+
+    awaitLine(process.inputReader(), AuthSessionProcess.TOKEN);
+
+    assertThat(workingDirectory.resolve(".auth/staging/default/storage-state.json")).exists();
+    assertThat(workingDirectory.resolve(".auth/local")).doesNotExist();
+  }
+
+  @Test
   void keepsEveryFileWholeWhileTwoProcessesRenewTheSameTokens() throws Exception {
     var rounds = 10;
     var both = List.of(start("renew", "" + rounds), start("renew", "" + rounds));
@@ -96,17 +108,22 @@ class AuthSessionProcessTest {
   }
 
   private Process start(String... arguments) throws IOException {
+    return startIn(Optional.empty(), arguments);
+  }
+
+  private Process startIn(Optional<String> testEnvironment, String... arguments)
+      throws IOException {
     var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
     var command =
         Stream.concat(
                 Stream.of(java, "-cp", absoluteClasspath(), AuthSessionProcess.class.getName()),
                 Stream.of(arguments))
             .toList();
-    var process =
-        new ProcessBuilder(command)
-            .directory(workingDirectory.toFile())
-            .redirectErrorStream(true)
-            .start();
+    var builder =
+        new ProcessBuilder(command).directory(workingDirectory.toFile()).redirectErrorStream(true);
+    builder.environment().remove("TEST_ENV");
+    testEnvironment.ifPresent(name -> builder.environment().put("TEST_ENV", name));
+    var process = builder.start();
     processes.add(process);
     return process;
   }

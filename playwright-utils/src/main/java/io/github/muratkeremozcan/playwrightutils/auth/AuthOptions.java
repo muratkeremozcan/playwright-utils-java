@@ -3,8 +3,8 @@ package io.github.muratkeremozcan.playwrightutils.auth;
 import java.util.Optional;
 
 /**
- * The environment and user a caller asks for. What is left out is empty, and the provider decides
- * what it means.
+ * The environment and user a caller asks for. What is left out is empty. The session fills in a
+ * missing environment from the variable {@code TEST_ENV}, and the provider decides about the rest.
  *
  * @param environment the requested environment, such as {@code staging}
  * @param user the requested user, such as {@code admin}
@@ -13,12 +13,12 @@ public record AuthOptions(Optional<String> environment, Optional<String> user) {
 
   private static final AuthOptions DEFAULTS = builder().build();
 
-  /** Asks for the provider's default environment and user. */
+  /** Asks for the default environment and user. */
   public static AuthOptions defaults() {
     return DEFAULTS;
   }
 
-  /** Asks for a user in the provider's default environment. */
+  /** Asks for a user in the default environment. */
   public static AuthOptions forUser(String user) {
     return builder().user(user).build();
   }
