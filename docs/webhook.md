@@ -11,7 +11,7 @@ You describe a webhook with a template, wait for it, and get it back with a type
 | Mockoon | [`MockoonWebhookProvider`](#mockoon-provider) |
 | Any other | [Write your own](#other-mock-servers) |
 
-To change the server, change the provider. Templates, waits and tests stay the same, unless a filter matches the host: WireMock reports the full URL, and the other two report the path and query.
+To change the server, change the provider. Templates, waits and tests stay the same, unless a filter matches the host: WireMock reports the full URL, and the other two report the path and query. MockServer groups repeated query parameters by name, and Mockoon before 9.6 reports the query decoded.
 
 ## Plain use
 

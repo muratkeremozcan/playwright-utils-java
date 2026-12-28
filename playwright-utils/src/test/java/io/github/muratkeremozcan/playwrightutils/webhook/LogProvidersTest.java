@@ -177,6 +177,21 @@ class LogProvidersTest {
   }
 
   @Test
+  void keepsTheCharactersThatQueriesUseAsTheyAre() {
+    var provider =
+        mockServer(
+            """
+            [{"epochTime": 1, "httpRequest": {"method": "GET", "path": "/search",
+              "queryStringParameters": {"at": ["10:00"], "of": ["a/b,c@d"], "q": ["x y&z"]}}}]
+            """);
+
+    assertThat(provider.list(WebhookFilter.all()))
+        .singleElement()
+        .extracting(ReceivedWebhook::url)
+        .isEqualTo("/search?at=10:00&of=a/b,c@d&q=x%20y%26z");
+  }
+
+  @Test
   void explainsRejectedMockoonToken() {
     var provider = mockoon("[]");
     var wrongToken = new MockoonWebhookProvider(apiRequest, null, "wrong");

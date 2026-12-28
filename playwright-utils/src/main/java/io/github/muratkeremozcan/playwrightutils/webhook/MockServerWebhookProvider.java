@@ -139,7 +139,13 @@ public final class MockServerWebhookProvider implements WebhookProvider {
     }
 
     private static String encode(String text) {
-      return URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
+      // Senders usually leave these as they are, and the other providers report what was sent.
+      return URLEncoder.encode(text, StandardCharsets.UTF_8)
+          .replace("+", "%20")
+          .replace("%3A", ":")
+          .replace("%2F", "/")
+          .replace("%2C", ",")
+          .replace("%40", "@");
     }
   }
 }

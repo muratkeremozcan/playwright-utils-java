@@ -41,3 +41,10 @@ The two new Java examples in `docs/webhook.md` were compiled against the library
 - Ruling: `delete` does nothing and logs nothing. TypeScript warns at each call, which would add a warning per webhook to every matched-only test. Cost if wrong: one log line.
 - Ruling: `url()` holds the path and the query for both servers, so URL patterns can match query parameters. Cost if wrong: a few lines.
 - Ruling: MockServer 5.15.0 logs a time without a zone. The provider reads it as UTC, the zone of the Docker image. The registry compares only times of the same server, so an offset does not affect waiting. Cost if wrong: `receivedAt()` is off by the zone offset.
+
+## Review
+
+
+Medium review by one independent reviewer. One finding, fixed: the MockServer URL encoded `: / , @`, so a URL pattern that worked on another server missed.
+
+Codex Security: skipped at Murat's request.
