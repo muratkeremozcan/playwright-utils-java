@@ -28,7 +28,7 @@ Group id: `io.github.muratkeremozcan`. Base package: `io.github.muratkeremozcan.
 | `files` | `docs/file-utils.md` | 7.1 |
 | `burnin` | `docs/burn-in.md` | 8.1, 8.2 |
 
-Shared files have one owner: root build files, version catalog, `Makefile`, `config/` and README belong to 1.1. The PR workflow and AGENTS.md belong to 1.2. Story 8.2 adds its own workflow, Make target and config file. Story 11.1 finishes the README and adds `make publish-local`.
+Shared files have one owner: root build files, version catalog, `Makefile`, `config/` and README belong to 1.1. The PR workflow and AGENTS.md belong to 1.2. Story 8.2 adds its own workflow, Make target and config file. Story 11.1 finishes the README, adds `make publish-local` with the publishing settings in `playwright-utils/build.gradle`, and adds its own consumer project and workflow file.
 
 ## Dependencies declared in 1.1
 
